@@ -4,6 +4,7 @@ import Home from "./pages/Home";
 import Search from "./pages/Search";
 import PharmacyPage from "./pages/PharmacyPage";
 import RegisterPharmacy from "./pages/RegisterPharmacy";
+import ManageProfile from "./pages/ManageProfile";
 import NotFound from "./pages/NotFound";
 
 export default function App() {
@@ -14,6 +15,7 @@ export default function App() {
         <Route path="/search" element={<Search />} />
         <Route path="/pharmacies/:id" element={<PharmacyPage />} />
         <Route path="/register-pharmacy" element={<RegisterPharmacy />} />
+        <Route path="/manage/profile" element={<ManageProfile />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

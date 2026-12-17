@@ -47,11 +47,13 @@ export default function ManageProfile() {
       });
       if (h.length > 0) {
         const sorted = [...h].sort((a, b) => a.day_of_week - b.day_of_week);
-        setHours(sorted.map((x) => ({
-          ...x,
-          open_time: x.open_time.slice(0, 5),
-          close_time: x.close_time.slice(0, 5),
-        })));
+        setHours(
+          sorted.map((x) => ({
+            ...x,
+            open_time: x.open_time.slice(0, 5),
+            close_time: x.close_time.slice(0, 5),
+          }))
+        );
       }
     } catch {
       setLoadError("Could not load your pharmacy.");
@@ -87,7 +89,9 @@ export default function ManageProfile() {
     }
     const badDay = hours.find((h) => !h.is_closed && h.open_time >= h.close_time);
     if (badDay) {
-      setSaveError(`${DAYS[badDay.day_of_week]}: closing time must be after opening time.`);
+      setSaveError(
+        `${DAYS[badDay.day_of_week]}: closing time must be after opening time.`
+      );
       return;
     }
 
@@ -108,7 +112,8 @@ export default function ManageProfile() {
   }
 
   if (loading) return <Spinner text="Loading your pharmacy..." />;
-  if (loadError || !profile) return <ErrorMessage message={loadError} onRetry={load} />;
+  if (loadError || !profile)
+    return <ErrorMessage message={loadError} onRetry={load} />;
 
   return (
     <section>
