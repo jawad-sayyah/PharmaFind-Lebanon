@@ -12,6 +12,8 @@ export async function registerPharmacy(data: PharmacyRegistration) {
 
 export async function getMyPharmacy(): Promise<Pharmacy> {
   const res = await api.get("/pharmacies/me");
+  if (!res.data || typeof res.data !== "object" || Array.isArray(res.data))
+    throw new Error("Invalid response");
   return res.data;
 }
 
@@ -22,6 +24,7 @@ export async function updateMyPharmacy(data: PharmacyRegistration) {
 
 export async function getMyHours(): Promise<PharmacyHour[]> {
   const res = await api.get("/pharmacies/me/hours");
+  if (!Array.isArray(res.data)) throw new Error("Invalid response");
   return res.data;
 }
 

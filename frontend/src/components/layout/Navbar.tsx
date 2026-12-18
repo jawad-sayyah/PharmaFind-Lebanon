@@ -25,6 +25,7 @@ export default function Navbar() {
             Register Pharmacy
           </NavLink>
           <NavLink to="/manage/profile" onClick={close}>My Pharmacy</NavLink>
+            <NavLink to="/manage/logs" onClick={close}>History</NavLink>
         </nav>
       </div>
     </header>

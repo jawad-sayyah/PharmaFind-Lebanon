@@ -1,0 +1,217 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { isAxiosError } from "axios";
+import {
+  getMedicines,
+  getMyInventory,
+  addInventoryItem,
+  updateInventoryItem,
+  deleteInventoryItem,
+} from "../api/inventory";
+import type { InventoryItem, Medicine } from "../types/inventory";
+import Spinner from "../components/ui/Spinner";
+import ErrorMessage from "../components/ui/ErrorMessage";
+
+function errorText(err: unknown, fallback: string) {
+  return isAxiosError(err) && err.response?.data?.message
+    ? err.response.data.message
+    : fallback;
+}
+
+function Row({ item, onChanged }: { item: InventoryItem; onChanged: () => void }) {
+  const [quantity, setQuantity] = useState(String(item.quantity));
+  const [price, setPrice] = useState(String(item.price));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const changed =
+    Number(quantity) !== item.quantity || Number(price) !== item.price;
+
+  async function save() {
+    const q = Number(quantity);
+    const p = Number(price);
+    if (!Number.isInteger(q) || q < 0 || Number.isNaN(p) || p < 0) {
+      setError("Enter a valid quantity and price");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await updateInventoryItem(item.id, { quantity: q, price: p });
+      onChanged();
+    } catch (err) {
+      setError(errorText(err, "Could not save"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Remove ${item.medicine_name} from your stock?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await deleteInventoryItem(item.id);
+      onChanged();
+    } catch (err) {
+      setError(errorText(err, "Could not remove"));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stock-row">
+      <strong className="stock-name">{item.medicine_name}</strong>
+      <div className="stock-fields">
+        <label>
+          Qty
+          <input
+            type="number"
+            min="0"
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+          />
+        </label>
+        <label>
+          Price
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+        </label>
+      </div>
+      <div className="stock-actions">
+        <button className="btn" onClick={save} disabled={busy || !changed}>
+          Save
+        </button>
+        <button className="btn btn-danger" onClick={remove} disabled={busy}>
+          Remove
+        </button>
+      </div>
+      {error && <span className="field-error">{error}</span>}
+    </div>
+  );
+}
+
+export default function ManageInventory() {
+  const [medicines, setMedicines] = useState<Medicine[]>([]);
+  const [items, setItems] = useState<InventoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  const [medicineId, setMedicineId] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [price, setPrice] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState("");
+
+  async function load(showSpinner = true) {
+    if (showSpinner) setLoading(true);
+    setLoadError("");
+    try {
+      const [m, i] = await Promise.all([getMedicines(), getMyInventory()]);
+      setMedicines(m);
+      setItems(i);
+    } catch {
+      setLoadError("Could not load your stock.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const available = medicines.filter(
+    (m) => !items.some((i) => i.medicine_id === m.id)
+  );
+
+  async function handleAdd(e: FormEvent) {
+    e.preventDefault();
+    setAddError("");
+    const q = Number(quantity);
+    const p = Number(price);
+    if (!medicineId) return setAddError("Select a medicine");
+    if (!Number.isInteger(q) || q < 0) return setAddError("Enter a valid quantity");
+    if (price === "" || Number.isNaN(p) || p < 0) return setAddError("Enter a valid price");
+
+    setAdding(true);
+    try {
+      await addInventoryItem({ medicine_id: Number(medicineId), quantity: q, price: p });
+      setMedicineId("");
+      setQuantity("");
+      setPrice("");
+      await load(false);
+    } catch (err) {
+      setAddError(errorText(err, "Could not add the medicine"));
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  if (loading) return <Spinner text="Loading your stock..." />;
+  if (loadError) return <ErrorMessage message={loadError} onRetry={() => load()} />;
+
+  return (
+    <section>
+      <h1>Stock and prices</h1>
+
+      <form className="form" onSubmit={handleAdd}>
+        <h2>Add a medicine</h2>
+        <div className="field">
+          <label htmlFor="medicine">Medicine</label>
+          <select
+            id="medicine"
+            value={medicineId}
+            onChange={(e) => setMedicineId(e.target.value)}
+          >
+            <option value="">Select a medicine</option>
+            {available.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="qty">Quantity</label>
+          <input
+            id="qty"
+            type="number"
+            min="0"
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="price">Price</label>
+          <input
+            id="price"
+            type="number"
+            min="0"
+            step="0.01"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+        </div>
+        {addError && <div className="error-box" role="alert">{addError}</div>}
+        <button className="btn" type="submit" disabled={adding}>
+          {adding ? "Adding..." : "Add to stock"}
+        </button>
+      </form>
+
+      <h2 className="stock-title">Your stock ({items.length})</h2>
+      {items.length === 0 ? (
+        <p>No medicines in stock yet.</p>
+      ) : (
+        <div className="stock-list">
+          {items.map((item) => (
+            <Row key={item.id} item={item} onChanged={() => load(false)} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
