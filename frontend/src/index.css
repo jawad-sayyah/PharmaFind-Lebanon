@@ -76,3 +76,4 @@ main.container { flex: 1; }
 .log-type { background: #e8f6f3; color: var(--primary-dark); padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.8rem; }
 .log-detail { font-size: 0.95rem; }
 .log-date { font-size: 0.8rem; color: #6b7c85; }
+.stock-sub { font-size: 0.85rem; color: #6b7c85; }

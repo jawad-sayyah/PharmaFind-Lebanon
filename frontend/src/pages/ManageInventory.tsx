@@ -20,12 +20,12 @@ function errorText(err: unknown, fallback: string) {
 
 function Row({ item, onChanged }: { item: InventoryItem; onChanged: () => void }) {
   const [quantity, setQuantity] = useState(String(item.quantity));
-  const [price, setPrice] = useState(String(item.price));
+  const [price, setPrice] = useState(String(item.unit_price));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const changed =
-    Number(quantity) !== item.quantity || Number(price) !== item.price;
+    Number(quantity) !== item.quantity || Number(price) !== Number(item.unit_price);
 
   async function save() {
     const q = Number(quantity);
@@ -34,10 +34,14 @@ function Row({ item, onChanged }: { item: InventoryItem; onChanged: () => void }
       setError("Enter a valid quantity and price");
       return;
     }
+    if (q < item.reserved_quantity) {
+      setError(`Quantity cannot be below the reserved amount (${item.reserved_quantity})`);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      await updateInventoryItem(item.id, { quantity: q, price: p });
+      await updateInventoryItem(item.id, { quantity: q, unit_price: p });
       onChanged();
     } catch (err) {
       setError(errorText(err, "Could not save"));
@@ -47,7 +51,7 @@ function Row({ item, onChanged }: { item: InventoryItem; onChanged: () => void }
   }
 
   async function remove() {
-    if (!window.confirm(`Remove ${item.medicine_name} from your stock?`)) return;
+    if (!window.confirm(`Remove ${item.brand_name} from your stock?`)) return;
     setBusy(true);
     setError("");
     try {
@@ -61,7 +65,12 @@ function Row({ item, onChanged }: { item: InventoryItem; onChanged: () => void }
 
   return (
     <div className="stock-row">
-      <strong className="stock-name">{item.medicine_name}</strong>
+      <div className="stock-name">
+        <strong>{item.brand_name}</strong>
+        <div className="stock-sub">
+          {item.strength} · Reserved: {item.reserved_quantity}
+        </div>
+      </div>
       <div className="stock-fields">
         <label>
           Qty
@@ -141,7 +150,11 @@ export default function ManageInventory() {
 
     setAdding(true);
     try {
-      await addInventoryItem({ medicine_id: Number(medicineId), quantity: q, price: p });
+      await addInventoryItem({
+        medicine_id: Number(medicineId),
+        quantity: q,
+        unit_price: p,
+      });
       setMedicineId("");
       setQuantity("");
       setPrice("");
@@ -171,7 +184,9 @@ export default function ManageInventory() {
           >
             <option value="">Select a medicine</option>
             {available.map((m) => (
-              <option key={m.id} value={m.id}>{m.name}</option>
+              <option key={m.id} value={m.id}>
+                {m.brand_name} {m.strength}
+              </option>
             ))}
           </select>
         </div>

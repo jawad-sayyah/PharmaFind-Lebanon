@@ -20,7 +20,7 @@ export async function addInventoryItem(data: InventoryInput) {
 
 export async function updateInventoryItem(
   id: number,
-  data: { quantity: number; price: number }
+  data: { quantity: number; unit_price: number }
 ) {
   const res = await api.put(`/pharmacies/me/inventory/${id}`, data);
   return res.data;

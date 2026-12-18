@@ -1,18 +1,22 @@
 export interface Medicine {
   id: number;
-  name: string;
+  brand_name: string;
+  generic_name: string;
+  strength: string;
 }
 
 export interface InventoryItem {
   id: number;
   medicine_id: number;
-  medicine_name: string;
+  brand_name: string;
+  strength: string;
   quantity: number;
-  price: number;
+  reserved_quantity: number;
+  unit_price: number;
 }
 
 export interface InventoryInput {
   medicine_id: number;
   quantity: number;
-  price: number;
+  unit_price: number;
 }
