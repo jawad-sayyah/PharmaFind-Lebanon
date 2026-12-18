@@ -6,6 +6,13 @@ export interface PharmacyRegistration {
   address: string;
 }
 
+export interface NewPharmacy extends PharmacyRegistration {
+  email?: string;
+  governorate: string;
+  latitude: number;
+  longitude: number;
+}
+
 export interface Pharmacy extends PharmacyRegistration {
   id: number;
 }

@@ -1,11 +1,12 @@
 import api from "./axios";
 import type {
+  NewPharmacy,
   Pharmacy,
   PharmacyHour,
   PharmacyRegistration,
 } from "../types/pharmacy";
 
-export async function registerPharmacy(data: PharmacyRegistration) {
+export async function registerPharmacy(data: NewPharmacy) {
   const res = await api.post("/pharmacies", data);
   return res.data;
 }
