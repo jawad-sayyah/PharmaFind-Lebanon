@@ -10,7 +10,7 @@ function formatDate(value: string) {
 }
 
 function label(type: string) {
-  return type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, " ");
+  return type.charAt(0).toUpperCase() + type.slice(1).toLowerCase().replace(/_/g, " ");
 }
 
 export default function InventoryLogs() {
@@ -47,17 +47,17 @@ export default function InventoryLogs() {
           {logs.map((log) => (
             <div className="log-row" key={log.id}>
               <div className="log-top">
-                <strong>{log.medicine_name}</strong>
-                <span className="log-type">{label(log.change_type)}</span>
+                <strong>
+                  {log.brand_name} {log.strength}
+                </strong>
+                <span className="log-type">{label(log.action_type)}</span>
               </div>
               <div className="log-detail">
-                Quantity: {log.quantity_before} → {log.quantity_after}
+                Quantity: {log.quantity_before} → {log.quantity_after} (
+                {log.quantity_change > 0 ? "+" : ""}
+                {log.quantity_change})
               </div>
-              {log.price_before !== null && log.price_after !== null && (
-                <div className="log-detail">
-                  Price: {log.price_before} → {log.price_after}
-                </div>
-              )}
+              {log.notes && <div className="log-detail">Note: {log.notes}</div>}
               <div className="log-date">{formatDate(log.created_at)}</div>
             </div>
           ))}
