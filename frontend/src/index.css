@@ -77,3 +77,6 @@ main.container { flex: 1; }
 .log-detail { font-size: 0.95rem; }
 .log-date { font-size: 0.8rem; color: #6b7c85; }
 .stock-sub { font-size: 0.85rem; color: #6b7c85; }
+.nav-btn { background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.3rem 0.8rem; font-size: 1rem; font-family: inherit; color: var(--text); cursor: pointer; text-align: left; }
+.nav-btn:hover { border-color: var(--primary); color: var(--primary); }
+.link-btn { background: none; border: none; color: var(--primary); font-size: 0.95rem; font-family: inherit; cursor: pointer; text-decoration: underline; padding: 0.25rem 0; }
