@@ -1,0 +1,740 @@
+{
+  "info": {
+    "name": "PharmaFind Lebanon API",
+    "description": "Complete REST API collection for PharmaFind Lebanon covering authentication, customer/manager/admin RBAC, pharmacies, hours, medicines, inventory, logs, reservations, prescriptions, notifications, and automated security checks.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Docs",
+      "item": [
+        {
+          "name": "GET API Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Service is healthy', () => pm.expect(body.ok).to.eql(true));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/health"
+          }
+        },
+        {
+          "name": "GET Database Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Database is connected', () => pm.expect(body.database).to.eql('connected'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/health/db"
+          }
+        },
+        {
+          "name": "GET OpenAPI Spec JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('OpenAPI 3.0.3', () => pm.expect(pm.response.json().openapi).to.eql('3.0.3'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/docs.json"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Auth",
+      "item": [
+        {
+          "name": "POST Register Customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Created (201) or already exists (409)', () => pm.expect([201, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.environment.set('customerToken', data.token);",
+                  "  pm.test('Never leaks passwordHash', () => pm.expect(data.user.passwordHash).to.be.undefined);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"CUSTOMER\",\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"fullName\": \"Maya Khoury\",\n  \"phone\": \"+961 70 111 222\",\n  \"city\": \"Beirut\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "POST Login Customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.environment.set('customerToken', data.token);",
+                  "pm.test('Role is CUSTOMER', () => pm.expect(data.user.role).to.eql('CUSTOMER'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "POST Register Pharmacy Manager",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Created (201) or already exists (409)', () => pm.expect([201, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set('managerToken', pm.response.json().token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"PHARMACY_MANAGER\",\n  \"email\": \"{{managerEmail}}\",\n  \"password\": \"{{managerPassword}}\",\n  \"fullName\": \"Dr. Karim Nassar\",\n  \"phone\": \"+961 1 333 444\",\n  \"licenseNumber\": \"OPL-BEI-9001\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "POST Login Pharmacy Manager",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.environment.set('managerToken', data.token);",
+                  "pm.test('Role is PHARMACY_MANAGER', () => pm.expect(data.user.role).to.eql('PHARMACY_MANAGER'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{managerEmail}}\",\n  \"password\": \"{{managerPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "POST Login Admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.environment.set('adminToken', data.token);",
+                  "pm.test('Role is ADMIN', () => pm.expect(data.user.role).to.eql('ADMIN'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "GET Current User (/auth/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has user object', () => pm.expect(pm.response.json().user).to.be.an('object'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        },
+        {
+          "name": "GET Admin Status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/admin-status"
+          }
+        },
+        {
+          "name": "POST Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Customer & Manager Profiles",
+      "item": [
+        {
+          "name": "GET Customer Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/users/profile"
+          }
+        },
+        {
+          "name": "PUT Update Customer Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Maya Khoury\",\n  \"phone\": \"+961 70 111 222\",\n  \"address\": \"Hamra Street\",\n  \"city\": \"Beirut\"\n}"
+            },
+            "url": "{{baseUrl}}/api/users/profile"
+          }
+        },
+        {
+          "name": "GET Pharmacy Manager Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{managerToken}}" }],
+            "url": "{{baseUrl}}/api/pharmacy-managers/profile"
+          }
+        },
+        {
+          "name": "PUT Update Pharmacy Manager Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Dr. Karim Nassar\",\n  \"phone\": \"+961 1 333 444\",\n  \"licenseNumber\": \"OPL-BEI-9001\"\n}"
+            },
+            "url": "{{baseUrl}}/api/pharmacy-managers/profile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Medicines & Categories",
+      "item": [
+        {
+          "name": "GET Medicine Categories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const cats = pm.response.json().categories || [];",
+                  "if (cats.length > 0) pm.environment.set('categoryId', cats[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/medicine-categories"
+          }
+        },
+        {
+          "name": "GET Search Medicines",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const meds = pm.response.json().medicines || [];",
+                  "if (meds.length > 0) pm.environment.set('medicineId', meds[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/medicines?page=1&pageSize=12&inStock=true"
+          }
+        },
+        {
+          "name": "GET Medicine Detail & Price Comparison",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const offers = pm.response.json().offers || [];",
+                  "if (offers.length > 0) {",
+                  "  pm.environment.set('pharmacyId', offers[0].pharmacyId);",
+                  "  pm.environment.set('inventoryId', offers[0].inventoryId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/medicines/{{medicineId}}"
+          }
+        },
+        {
+          "name": "POST Create Medicine (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": {{categoryId}},\n  \"brandName\": \"Sample Med\",\n  \"genericName\": \"Sample Generic\",\n  \"strength\": \"500 mg\",\n  \"dosageForm\": \"Tablet\",\n  \"manufacturer\": \"Test Lab\",\n  \"documentRequirement\": \"NONE\"\n}"
+            },
+            "url": "{{baseUrl}}/api/medicines"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Pharmacies & Working Hours",
+      "item": [
+        {
+          "name": "GET List Approved Pharmacies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().pharmacies || [];",
+                  "if (list.length > 0) pm.environment.set('pharmacyId', list[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/pharmacies"
+          }
+        },
+        {
+          "name": "GET Pharmacy Details",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/pharmacies/{{pharmacyId}}"
+          }
+        },
+        {
+          "name": "GET Pharmacy Hours",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/pharmacies/{{pharmacyId}}/hours"
+          }
+        },
+        {
+          "name": "POST Register Pharmacy (Manager)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set('managedPharmacyId', pm.response.json().pharmacy.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cedar Care Pharmacy\",\n  \"licenseNumber\": \"PH-TEST-9001\",\n  \"phone\": \"+961 1 555 666\",\n  \"governorate\": \"Beirut\",\n  \"city\": \"Hamra\",\n  \"address\": \"Bliss Street 22\",\n  \"latitude\": 33.899,\n  \"longitude\": 35.481\n}"
+            },
+            "url": "{{baseUrl}}/api/pharmacies"
+          }
+        },
+        {
+          "name": "PUT Update Pharmacy Hours (Manager)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hours\": [\n    { \"dayOfWeek\": 1, \"openTime\": \"08:00\", \"closeTime\": \"21:00\", \"isClosed\": false }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/pharmacies/{{managedPharmacyId}}/hours"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Inventory & Logs",
+      "item": [
+        {
+          "name": "GET Public Pharmacy Inventory",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/inventory/pharmacy/{{pharmacyId}}"
+          }
+        },
+        {
+          "name": "GET Manager Inventory",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{managerToken}}" }],
+            "url": "{{baseUrl}}/api/inventory"
+          }
+        },
+        {
+          "name": "POST Add Inventory Item (Manager)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pharmacyId\": {{managedPharmacyId}},\n  \"medicineId\": {{medicineId}},\n  \"quantity\": 25,\n  \"unitPrice\": 8.5,\n  \"isAvailable\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/inventory"
+          }
+        },
+        {
+          "name": "GET Manager Inventory Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{managerToken}}" }],
+            "url": "{{baseUrl}}/api/inventory-logs"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Reservations & Prescriptions",
+      "item": [
+        {
+          "name": "POST Create Reservation (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const r = pm.response.json().reservation;",
+                  "  pm.environment.set('reservationId', r.id);",
+                  "  if (r.items && r.items.length > 0) pm.environment.set('reservationItemId', r.items[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pharmacyId\": {{pharmacyId}},\n  \"customerNotes\": \"Will pick up within 1 hour\",\n  \"items\": [\n    { \"inventoryId\": {{inventoryId}}, \"quantity\": 1 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/reservations"
+          }
+        },
+        {
+          "name": "GET List Reservations",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/reservations"
+          }
+        },
+        {
+          "name": "GET Reservation Items",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/reservations/{{reservationId}}/items"
+          }
+        },
+        {
+          "name": "POST Cancel Reservation (Customer)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/reservations/{{reservationId}}/cancel"
+          }
+        },
+        {
+          "name": "POST Confirm Reservation (Manager)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{managerToken}}" }],
+            "url": "{{baseUrl}}/api/reservations/{{reservationId}}/confirm"
+          }
+        },
+        {
+          "name": "POST Review Prescription (Manager)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\",\n  \"reviewNotes\": \"Valid stamped prescription\"\n}"
+            },
+            "url": "{{baseUrl}}/api/prescriptions/{{documentId}}/review"
+          }
+        },
+        {
+          "name": "GET Download Prescription (Authorized)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/prescriptions/{{documentId}}/download"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Notifications & Admin",
+      "item": [
+        {
+          "name": "GET Notifications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/notifications"
+          }
+        },
+        {
+          "name": "GET Admin Users",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/users"
+          }
+        },
+        {
+          "name": "GET Admin Pharmacies",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/pharmacies"
+          }
+        },
+        {
+          "name": "GET Admin Reports",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/reports"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Security & RBAC Tests",
+      "item": [
+        {
+          "name": "Unauthenticated Access Blocked (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 401 without token', () => pm.response.to.have.status(401));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/users"
+          }
+        },
+        {
+          "name": "Admin Self-Registration Blocked (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 403 for ADMIN self-register', () => pm.response.to.have.status(403));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\",\n  \"email\": \"blocked@pharmafind.lb\",\n  \"password\": \"StrongPassword123\",\n  \"fullName\": \"Blocked User\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Unknown Role Registration Blocked (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 400 for unsupported role', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"SUPERADMIN\",\n  \"email\": \"invalid@pharmafind.lb\",\n  \"password\": \"StrongPassword123\",\n  \"fullName\": \"Invalid Role\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Customer Blocked From Admin Reports (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 403 for CUSTOMER on admin route', () => pm.response.to.have.status(403));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/api/admin/reports"
+          }
+        },
+        {
+          "name": "Invalid Inventory pharmacyId Query Blocked (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 400 for invalid pharmacyId', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{managerToken}}" }],
+            "url": "{{baseUrl}}/api/inventory?pharmacyId=invalid"
+          }
+        }
+      ]
+    }
+  ]
+}

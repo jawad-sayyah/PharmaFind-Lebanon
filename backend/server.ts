@@ -1,11 +1,12 @@
 import 'dotenv/config';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
-import { createServer as createViteServer } from 'vite';
+import { checkDatabaseConnection, closePool } from './db/index.ts';
 import { ensureInitialSeedData } from './db/seed.ts';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.ts';
 import { startExpirationScheduler } from './models/reservations/reservationService.ts';
@@ -14,7 +15,8 @@ import apiRouter from './routes/index.ts';
 async function bootstrap() {
   const app = express();
   const httpServer = http.createServer(app);
-  const port = 3000;
+  const portParsed = Number(process.env['PORT']);
+  const port = Number.isInteger(portParsed) && portParsed > 0 ? portParsed : 3000;
   const isProd = process.env['NODE_ENV'] === 'production';
 
   app.set('trust proxy', 1);
@@ -76,11 +78,19 @@ async function bootstrap() {
 
   if (isProd) {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('/{*splat}', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    const indexHtml = path.join(distDir, 'index.html');
+    if (fs.existsSync(indexHtml)) {
+      app.use(express.static(distDir));
+      app.get('/{*splat}', (_req, res) => {
+        res.sendFile(indexHtml);
+      });
+    } else {
+      app.get('/', (_req, res) => {
+        res.json({ ok: true, service: 'PharmaFind Lebanon API', docs: '/api/docs' });
+      });
+    }
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -92,15 +102,36 @@ async function bootstrap() {
     app.use(vite.middlewares);
   }
 
-  // Run idempotent seed & start reservation expiration scheduler
-  ensureInitialSeedData().catch((err) => {
-    console.error('Seed check error:', err);
-  });
-  startExpirationScheduler(60000);
+  // Verify database connectivity & run idempotent seed
+  const dbReady = await checkDatabaseConnection();
+  if (dbReady) {
+    ensureInitialSeedData().catch((err) => {
+      console.error('Seed check error:', err);
+    });
+  } else {
+    console.warn(
+      'Database is currently unreachable. Ensure PostgreSQL is running and configured via DATABASE_URL or SQL_* env vars.',
+    );
+  }
+
+  const expirationTimer = startExpirationScheduler(60000);
 
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`PharmaFind Lebanon server listening on http://0.0.0.0:${port}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}. Shutting down gracefully...`);
+    clearInterval(expirationTimer);
+    httpServer.close(() => {
+      closePool()
+        .then(() => process.exit(0))
+        .catch(() => process.exit(1));
+    });
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 bootstrap().catch((err) => {
