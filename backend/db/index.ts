@@ -67,8 +67,8 @@ export function isTransientConnectionError(err: unknown): boolean {
 
 /**
  * Builds a pg PoolConfig using this priority order:
- * 1. DATABASE_URL (unless it still holds template placeholders and SQL_* vars are set)
- * 2. Runtime SQL_* environment variables (managed hosting fallback)
+ * 1. DATABASE_URL environment variable
+ * 2. Runtime SQL_* environment variables
  * 3. Local POSTGRES_* variables matching backend/docker-compose.yaml
  */
 export function buildPoolConfig(env: NodeJS.ProcessEnv = process.env): PoolConfig {

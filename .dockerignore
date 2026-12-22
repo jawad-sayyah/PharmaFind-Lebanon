@@ -4,5 +4,4 @@ dist
 .env
 .env.*
 backend/UploadsFiles
-.playwright-cli
-.aistudio
+
