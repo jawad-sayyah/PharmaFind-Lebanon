@@ -1,6 +1,5 @@
-import { and, desc, eq } from 'drizzle-orm';
-import { db } from '../../db/index.ts';
-import { notifications } from '../../db/schema.ts';
+import { type DbExecutor, pool } from '../../db/index.ts';
+import { mapNotification } from '../../db/schema.ts';
 import type { UserRole } from '../../domain/rules.ts';
 
 export interface NotificationInsertInput {
@@ -16,58 +15,55 @@ export interface NotificationInsertInput {
 export const notificationRepository = {
   async insert(
     input: NotificationInsertInput,
-    executor: Pick<typeof db, 'insert'> = db,
+    executor: DbExecutor = pool,
   ): Promise<void> {
-    await executor.insert(notifications).values({
-      recipientRole: input.recipientRole,
-      recipientId: input.recipientId,
-      type: input.type,
-      title: input.title,
-      message: input.message,
-      referenceType: input.referenceType ?? null,
-      referenceId: input.referenceId ?? null,
-      isRead: false,
-    });
+    await executor.query(
+      `INSERT INTO notifications (
+         recipient_role, recipient_id, type, title, message,
+         reference_type, reference_id, is_read
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, false)`,
+      [
+        input.recipientRole,
+        input.recipientId,
+        input.type,
+        input.title,
+        input.message,
+        input.referenceType ?? null,
+        input.referenceId ?? null,
+      ],
+    );
   },
 
   async listByRecipient(recipientRole: UserRole, recipientId: number, limit = 60) {
-    return db
-      .select()
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.recipientRole, recipientRole),
-          eq(notifications.recipientId, recipientId),
-        ),
-      )
-      .orderBy(desc(notifications.createdAt))
-      .limit(limit);
+    const res = await pool.query(
+      `SELECT *
+       FROM notifications
+       WHERE recipient_role = $1 AND recipient_id = $2
+       ORDER BY created_at DESC
+       LIMIT $3`,
+      [recipientRole, recipientId, limit],
+    );
+    return res.rows.map(mapNotification);
   },
 
   async markReadById(id: number, recipientRole: UserRole, recipientId: number) {
-    const updated = await db
-      .update(notifications)
-      .set({ isRead: true })
-      .where(
-        and(
-          eq(notifications.id, id),
-          eq(notifications.recipientRole, recipientRole),
-          eq(notifications.recipientId, recipientId),
-        ),
-      )
-      .returning();
-    return updated[0] ?? null;
+    const res = await pool.query(
+      `UPDATE notifications
+       SET is_read = true
+       WHERE id = $1 AND recipient_role = $2 AND recipient_id = $3
+       RETURNING *`,
+      [id, recipientRole, recipientId],
+    );
+    return res.rows[0] ? mapNotification(res.rows[0]) : null;
   },
 
   async markAllRead(recipientRole: UserRole, recipientId: number): Promise<void> {
-    await db
-      .update(notifications)
-      .set({ isRead: true })
-      .where(
-        and(
-          eq(notifications.recipientRole, recipientRole),
-          eq(notifications.recipientId, recipientId),
-        ),
-      );
+    await pool.query(
+      `UPDATE notifications
+       SET is_read = true
+       WHERE recipient_role = $1 AND recipient_id = $2`,
+      [recipientRole, recipientId],
+    );
   },
 };

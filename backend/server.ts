@@ -21,7 +21,7 @@ async function bootstrap() {
 
   app.set('trust proxy', 1);
 
-  // Security headers (frameguard & CSP disabled to keep AI Studio iframe & Vite dev compatible)
+ 
   app.use(
     helmet({
       contentSecurityPolicy: false,
@@ -110,7 +110,7 @@ async function bootstrap() {
     });
   } else {
     console.warn(
-      'Database is currently unreachable. Ensure PostgreSQL is running and configured via DATABASE_URL or SQL_* env vars.',
+      'Database is currently unreachable. Ensure PostgreSQL is running and configured via DATABASE_URL or POSTGRES_* env vars.',
     );
   }
 

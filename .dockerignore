@@ -1,0 +1,8 @@
+node_modules
+dist
+.git
+.env
+.env.*
+backend/UploadsFiles
+.playwright-cli
+.aistudio

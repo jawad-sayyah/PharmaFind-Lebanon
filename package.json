@@ -8,16 +8,12 @@
     "start": "tsx backend/server.ts",
     "lint": "tsc --noEmit",
     "test": "tsx --test backend/test/*.test.ts",
-    "db:push": "drizzle-kit push --config=backend/db/drizzle.config.ts",
-    "db:generate": "drizzle-kit generate --config=backend/db/drizzle.config.ts",
-    "db:migrate": "drizzle-kit migrate --config=backend/db/drizzle.config.ts",
+    "db:init": "tsx backend/db/init.ts",
     "db:seed": "tsx backend/db/seed.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^17.2.3",
-    "drizzle-kit": "^0.31.11",
-    "drizzle-orm": "^0.45.4",
     "express": "^4.21.2",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
@@ -34,7 +30,6 @@
     "@types/node": "^22.14.0",
     "@types/pg": "^8.23.1",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.0"
+    "typescript": "^7.0.2"
   }
 }

@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const PRIVATE_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'prescriptions');
+import { fileURLToPath } from 'node:url';
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+
+export const PRIVATE_UPLOAD_DIR = path.resolve(currentDir, '..', 'UploadsFiles');
 
 export function ensurePrivateUploadDir(): void {
   if (!fs.existsSync(PRIVATE_UPLOAD_DIR)) {

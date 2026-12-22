@@ -1,12 +1,5 @@
-import { and, eq } from 'drizzle-orm';
-import { db } from '../../db/index.ts';
-import {
-  medicines,
-  pharmacies,
-  prescriptionDocuments,
-  reservationItems,
-  reservations,
-} from '../../db/schema.ts';
+import { pool, withTransaction } from '../../db/index.ts';
+import { mapPrescriptionDocument } from '../../db/schema.ts';
 import { isTerminalReservationStatus, type ReservationStatus } from '../../domain/rules.ts';
 import { notificationRepository } from '../notifications/notificationRepository.ts';
 
@@ -19,117 +12,131 @@ export const prescriptionDocumentRepository = {
     mimeType: string;
     fileSize: number;
   }) {
-    return db.transaction(async (tx) => {
-      const itemRows = await tx
-        .select({
-          item: reservationItems,
-          reservation: reservations,
-          medicineName: medicines.brandName,
-        })
-        .from(reservationItems)
-        .innerJoin(reservations, eq(reservationItems.reservationId, reservations.id))
-        .innerJoin(medicines, eq(reservationItems.medicineId, medicines.id))
-        .where(eq(reservationItems.id, params.reservationItemId))
-        .limit(1);
+    return withTransaction(async (client) => {
+      const itemRes = await client.query<{
+        requires_document: boolean;
+        reservation_id: number;
+        reservation_code: string;
+        user_id: number;
+        pharmacy_id: number;
+        status: ReservationStatus;
+        medicine_name: string;
+      }>(
+        `SELECT
+           ri.requires_document,
+           r.id AS reservation_id,
+           r.reservation_code,
+           r.user_id,
+           r.pharmacy_id,
+           r.status,
+           m.brand_name AS medicine_name
+         FROM reservation_items ri
+         INNER JOIN reservations r ON ri.reservation_id = r.id
+         INNER JOIN medicines m ON ri.medicine_id = m.id
+         WHERE ri.id = $1
+         LIMIT 1`,
+        [params.reservationItemId],
+      );
 
-      const row = itemRows[0];
+      const row = itemRes.rows[0];
       if (!row) return { status: 404 as const, error: 'Reservation item not found' };
-      if (row.reservation.userId !== params.customerId) {
+      if (row.user_id !== params.customerId) {
         return { status: 403 as const, error: 'Access denied' };
       }
-      if (isTerminalReservationStatus(row.reservation.status as ReservationStatus)) {
+      if (isTerminalReservationStatus(row.status)) {
         return {
           status: 409 as const,
           error: 'Cannot upload documents for a closed reservation',
         };
       }
-      if (!row.item.requiresDocument) {
+      if (!row.requires_document) {
         return { status: 400 as const, error: 'This medicine does not require a document' };
       }
 
-      const currentDocs = await tx
-        .select()
-        .from(prescriptionDocuments)
-        .where(
-          and(
-            eq(prescriptionDocuments.reservationItemId, params.reservationItemId),
-            eq(prescriptionDocuments.isCurrent, true),
-          ),
-        );
+      const currentDocs = await client.query<{ verification_status: string }>(
+        `SELECT verification_status
+         FROM prescription_documents
+         WHERE reservation_item_id = $1 AND is_current = true`,
+        [params.reservationItemId],
+      );
 
-      if (currentDocs[0] && currentDocs[0].verificationStatus === 'APPROVED') {
+      if (currentDocs.rows[0]?.verification_status === 'APPROVED') {
         return {
           status: 409 as const,
           error: 'Current prescription document is already approved',
         };
       }
-      if (currentDocs[0] && currentDocs[0].verificationStatus === 'PENDING') {
+      if (currentDocs.rows[0]?.verification_status === 'PENDING') {
         return {
           status: 409 as const,
           error: 'Current prescription document is still pending review',
         };
       }
 
-      await tx
-        .update(prescriptionDocuments)
-        .set({ isCurrent: false })
-        .where(eq(prescriptionDocuments.reservationItemId, params.reservationItemId));
+      await client.query(
+        'UPDATE prescription_documents SET is_current = false WHERE reservation_item_id = $1',
+        [params.reservationItemId],
+      );
 
-      const inserted = await tx
-        .insert(prescriptionDocuments)
-        .values({
-          reservationItemId: params.reservationItemId,
-          userId: params.customerId,
-          storedFilename: params.storedFilename,
-          originalFilename: params.originalFilename,
-          mimeType: params.mimeType,
-          fileSize: params.fileSize,
-          verificationStatus: 'PENDING',
-          isCurrent: true,
-        })
-        .returning();
+      const inserted = await client.query(
+        `INSERT INTO prescription_documents (
+           reservation_item_id, user_id, stored_filename, original_filename,
+           mime_type, file_size, verification_status, is_current
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', true)
+         RETURNING *`,
+        [
+          params.reservationItemId,
+          params.customerId,
+          params.storedFilename,
+          params.originalFilename,
+          params.mimeType,
+          params.fileSize,
+        ],
+      );
 
-      const pharm = await tx
-        .select({ managerId: pharmacies.managerId })
-        .from(pharmacies)
-        .where(eq(pharmacies.id, row.reservation.pharmacyId))
-        .limit(1);
+      const pharm = await client.query<{ manager_id: number }>(
+        'SELECT manager_id FROM pharmacies WHERE id = $1 LIMIT 1',
+        [row.pharmacy_id],
+      );
 
-      if (pharm[0]) {
+      if (pharm.rows[0]) {
         await notificationRepository.insert(
           {
             recipientRole: 'PHARMACY_MANAGER',
-            recipientId: pharm[0].managerId,
+            recipientId: pharm.rows[0].manager_id,
             type: 'PRESCRIPTION_REPLACED',
             title: 'Replacement Prescription Uploaded',
-            message: `Customer uploaded a replacement document for ${row.medicineName} (${row.reservation.reservationCode}).`,
+            message: `Customer uploaded a replacement document for ${row.medicine_name} (${row.reservation_code}).`,
             referenceType: 'RESERVATION',
-            referenceId: row.reservation.id,
+            referenceId: row.reservation_id,
           },
-          tx,
+          client,
         );
       }
 
-      return { status: 201 as const, document: inserted[0] };
+      return { status: 201 as const, document: mapPrescriptionDocument(inserted.rows[0]) };
     });
   },
 
   async findDocumentWithAccessById(id: number) {
-    const rows = await db
-      .select({
-        doc: prescriptionDocuments,
-        pharmacyManagerId: pharmacies.managerId,
-      })
-      .from(prescriptionDocuments)
-      .innerJoin(
-        reservationItems,
-        eq(prescriptionDocuments.reservationItemId, reservationItems.id),
-      )
-      .innerJoin(reservations, eq(reservationItems.reservationId, reservations.id))
-      .innerJoin(pharmacies, eq(reservations.pharmacyId, pharmacies.id))
-      .where(eq(prescriptionDocuments.id, id))
-      .limit(1);
-    return rows[0] ?? null;
+    const res = await pool.query(
+      `SELECT
+         pd.*,
+         p.manager_id AS pharmacy_manager_id
+       FROM prescription_documents pd
+       INNER JOIN reservation_items ri ON pd.reservation_item_id = ri.id
+       INNER JOIN reservations r ON ri.reservation_id = r.id
+       INNER JOIN pharmacies p ON r.pharmacy_id = p.id
+       WHERE pd.id = $1
+       LIMIT 1`,
+      [id],
+    );
+    if (!res.rows[0]) return null;
+    return {
+      doc: mapPrescriptionDocument(res.rows[0]),
+      pharmacyManagerId: res.rows[0].pharmacy_manager_id as number,
+    };
   },
 
   async reviewDocumentAtomic(params: {
@@ -138,49 +145,51 @@ export const prescriptionDocumentRepository = {
     status: 'APPROVED' | 'REJECTED';
     reviewNotes: string | null;
   }) {
-    return db.transaction(async (tx) => {
-      const rows = await tx
-        .select({
-          doc: prescriptionDocuments,
-          reservation: reservations,
-          pharmacy: pharmacies,
-          medicineName: medicines.brandName,
-        })
-        .from(prescriptionDocuments)
-        .innerJoin(
-          reservationItems,
-          eq(prescriptionDocuments.reservationItemId, reservationItems.id),
-        )
-        .innerJoin(reservations, eq(reservationItems.reservationId, reservations.id))
-        .innerJoin(pharmacies, eq(reservations.pharmacyId, pharmacies.id))
-        .innerJoin(medicines, eq(reservationItems.medicineId, medicines.id))
-        .where(eq(prescriptionDocuments.id, params.documentId))
-        .limit(1);
+    return withTransaction(async (client) => {
+      const res = await client.query(
+        `SELECT
+           pd.*,
+           r.id AS reservation_id,
+           r.reservation_code,
+           r.user_id AS reservation_user_id,
+           p.manager_id AS pharmacy_manager_id,
+           p.name AS pharmacy_name,
+           m.brand_name AS medicine_name
+         FROM prescription_documents pd
+         INNER JOIN reservation_items ri ON pd.reservation_item_id = ri.id
+         INNER JOIN reservations r ON ri.reservation_id = r.id
+         INNER JOIN pharmacies p ON r.pharmacy_id = p.id
+         INNER JOIN medicines m ON ri.medicine_id = m.id
+         WHERE pd.id = $1
+         LIMIT 1`,
+        [params.documentId],
+      );
 
-      const row = rows[0];
+      const row = res.rows[0];
       if (!row) return { status: 404 as const, error: 'Prescription document not found' };
-      if (row.pharmacy.managerId !== params.managerId) {
+      if (row.pharmacy_manager_id !== params.managerId) {
         return { status: 403 as const, error: 'Unauthorized pharmacy access' };
       }
-      if (!row.doc.isCurrent) {
+      if (!row.is_current) {
         return { status: 409 as const, error: 'Cannot review a superseded document version' };
       }
 
-      const updated = await tx
-        .update(prescriptionDocuments)
-        .set({
-          verificationStatus: params.status,
-          reviewNotes: params.reviewNotes,
-          reviewedBy: params.managerId,
-          reviewedAt: new Date(),
-        })
-        .where(eq(prescriptionDocuments.id, params.documentId))
-        .returning();
+      const updated = await client.query(
+        `UPDATE prescription_documents
+         SET
+           verification_status = $1,
+           review_notes = $2,
+           reviewed_by = $3,
+           reviewed_at = NOW()
+         WHERE id = $4
+         RETURNING *`,
+        [params.status, params.reviewNotes, params.managerId, params.documentId],
+      );
 
       await notificationRepository.insert(
         {
           recipientRole: 'CUSTOMER',
-          recipientId: row.reservation.userId,
+          recipientId: row.reservation_user_id as number,
           type: params.status === 'APPROVED' ? 'DOCUMENT_APPROVED' : 'DOCUMENT_REJECTED',
           title:
             params.status === 'APPROVED'
@@ -188,15 +197,15 @@ export const prescriptionDocumentRepository = {
               : 'Prescription Rejected — Replacement Needed',
           message:
             params.status === 'APPROVED'
-              ? `Your document for ${row.medicineName} (${row.reservation.reservationCode}) was approved by ${row.pharmacy.name}.`
-              : `Your document for ${row.medicineName} (${row.reservation.reservationCode}) was rejected: ${params.reviewNotes}. You may upload a replacement.`,
+              ? `Your document for ${row.medicine_name} (${row.reservation_code}) was approved by ${row.pharmacy_name}.`
+              : `Your document for ${row.medicine_name} (${row.reservation_code}) was rejected: ${params.reviewNotes}. You may upload a replacement.`,
           referenceType: 'RESERVATION',
-          referenceId: row.reservation.id,
+          referenceId: row.reservation_id as number,
         },
-        tx,
+        client,
       );
 
-      return { status: 200 as const, document: updated[0] };
+      return { status: 200 as const, document: mapPrescriptionDocument(updated.rows[0]) };
     });
   },
 };

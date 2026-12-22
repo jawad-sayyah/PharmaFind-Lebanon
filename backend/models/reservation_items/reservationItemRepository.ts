@@ -1,27 +1,41 @@
-import { eq } from 'drizzle-orm';
-import { db } from '../../db/index.ts';
-import { medicines, reservationItems } from '../../db/schema.ts';
+import { pool } from '../../db/index.ts';
 
 export const reservationItemRepository = {
   async listByReservationId(reservationId: number) {
-    return db
-      .select({
-        id: reservationItems.id,
-        reservationId: reservationItems.reservationId,
-        inventoryId: reservationItems.inventoryId,
-        medicineId: reservationItems.medicineId,
-        quantity: reservationItems.quantity,
-        unitPrice: reservationItems.unitPrice,
-        requiresDocument: reservationItems.requiresDocument,
-        documentRequirement: reservationItems.documentRequirement,
-        brandName: medicines.brandName,
-        genericName: medicines.genericName,
-        strength: medicines.strength,
-        dosageForm: medicines.dosageForm,
-        createdAt: reservationItems.createdAt,
-      })
-      .from(reservationItems)
-      .innerJoin(medicines, eq(reservationItems.medicineId, medicines.id))
-      .where(eq(reservationItems.reservationId, reservationId));
+    const res = await pool.query<{
+      id: number;
+      reservationId: number;
+      inventoryId: number;
+      medicineId: number;
+      quantity: number;
+      unitPrice: string;
+      requiresDocument: boolean;
+      documentRequirement: string;
+      brandName: string;
+      genericName: string;
+      strength: string;
+      dosageForm: string;
+      createdAt: Date;
+    }>(
+      `SELECT
+         ri.id,
+         ri.reservation_id AS "reservationId",
+         ri.inventory_id AS "inventoryId",
+         ri.medicine_id AS "medicineId",
+         ri.quantity,
+         ri.unit_price AS "unitPrice",
+         ri.requires_document AS "requiresDocument",
+         ri.document_requirement AS "documentRequirement",
+         m.brand_name AS "brandName",
+         m.generic_name AS "genericName",
+         m.strength,
+         m.dosage_form AS "dosageForm",
+         ri.created_at AS "createdAt"
+       FROM reservation_items ri
+       INNER JOIN medicines m ON ri.medicine_id = m.id
+       WHERE ri.reservation_id = $1`,
+      [reservationId],
+    );
+    return res.rows;
   },
 };
