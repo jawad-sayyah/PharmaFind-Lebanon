@@ -1,6 +1,12 @@
 import { pool, withTransaction } from './index.ts';
+import { adminRepository } from '../models/admins/adminRepository.ts';
+import { pharmacyManagerRepository } from '../models/pharmacy_managers/pharmacyManagerRepository.ts';
+import { userRepository } from '../models/users/userRepository.ts';
+import { hashPassword } from '../utils/crypto.ts';
 
 export async function ensureInitialSeedData(): Promise<void> {
+  await ensureDevelopmentCustomer();
+
   const existing = await pool.query<{ total: number }>(
     'SELECT COUNT(*)::int AS total FROM medicine_categories',
   );
@@ -377,6 +383,47 @@ export async function ensureInitialSeedData(): Promise<void> {
   });
 
   console.log('PharmaFind Lebanon seed complete.');
+}
+
+async function ensureDevelopmentCustomer(): Promise<void> {
+  if (process.env['NODE_ENV'] === 'production') {
+    return;
+  }
+
+  const email = process.env['DEV_CUSTOMER_EMAIL']?.trim().toLowerCase();
+  const password = process.env['DEV_CUSTOMER_PASSWORD'];
+
+  if (!email && !password) {
+    return;
+  }
+  if (!email || !password) {
+    throw new Error('Set both DEV_CUSTOMER_EMAIL and DEV_CUSTOMER_PASSWORD to seed a development customer.');
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('DEV_CUSTOMER_EMAIL must be a valid email address.');
+  }
+  if (password.length < 8) {
+    throw new Error('DEV_CUSTOMER_PASSWORD must be at least 8 characters.');
+  }
+
+  const [existingCustomer, existingManager, existingAdmin] = await Promise.all([
+    userRepository.findByEmail(email),
+    pharmacyManagerRepository.findByEmail(email),
+    adminRepository.findByEmail(email),
+  ]);
+  if (existingCustomer) {
+    return;
+  }
+  if (existingManager || existingAdmin) {
+    throw new Error('DEV_CUSTOMER_EMAIL is already used by a non-customer account.');
+  }
+
+  await userRepository.create({
+    email,
+    passwordHash: hashPassword(password),
+    fullName: process.env['DEV_CUSTOMER_FULL_NAME']?.trim() || 'Development Customer',
+  });
+  console.log('Development customer account created.');
 }
 
 const isDirectRun =

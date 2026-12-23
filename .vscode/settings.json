@@ -1,0 +1,8 @@
+{
+    "workbench.colorCustomizations": {
+        "statusBar.noFolderBackground": "#033333",
+        "statusBar.noFolderForeground": "#E9FEFE"
+    },
+    "python.terminal.useEnvFile": true,
+    "js/ts.tsdk.path": "node_modules\\typescript"
+}

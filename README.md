@@ -7,7 +7,7 @@ Medicine availability search, cross-pharmacy price comparison, interactive pharm
 - **Stack**: PostgreSQL 17 (pure `pg` driver), Express.js, React + TypeScript, Tailwind CSS, Leaflet interactive map, JWT authentication (`HttpOnly` cookie + Bearer header).
 - **Project Structure**:
   - `frontend/` — React + Vite client application
-  - `backend/` — Express REST API, `db/` (PostgreSQL pool, pure SQL schema, TypeScript row mappers, initializer, seed), `models/` (13 per-table controller/routes/repository/service modules), `middleware/`, `docs/`, `utils/`, `test/`, `Dockerfile`, and `docker-compose.yaml`
+  - `backend/` — Express REST API, `db/` (PostgreSQL pool, pure SQL schema, TypeScript row mappers, initializer, seed), `models/` (13 per-table controller/routes/repository/service modules), `middleware/`, `docs/`, `utils/`, and `test/`
   - `backend/packagebac.json` — Backend-only dependencies and scripts (managed with `npm`)
 
 ## How to Get the Project Running Locally
@@ -32,20 +32,20 @@ Database configuration in `.env`:
 POSTGRES_USER=pharmafind_user
 POSTGRES_PASSWORD=your_password
 POSTGRES_DB=pharmafind_db
-POSTGRES_PORT=5433
-DATABASE_URL=postgresql://pharmafind_user:your_password@localhost:5433/pharmafind_db
+POSTGRES_PORT=5434
+DATABASE_URL=postgresql://pharmafind_user:your_password@localhost:5434/pharmafind_db
 ```
 Make sure the username, password, port, and database name in `DATABASE_URL` match the `POSTGRES_*` values above.
 
 ### 3. Start PostgreSQL with Docker
-Start the PostgreSQL 17 container defined in `backend/docker-compose.yaml`:
+Start the PostgreSQL 17 container defined in the root `docker-compose.yaml`:
 ```bash
-docker compose --env-file .env -f backend/docker-compose.yaml up -d
+docker compose up -d db
 ```
 
 Check that the container is healthy:
 ```bash
-docker compose --env-file .env -f backend/docker-compose.yaml ps
+docker compose ps db
 ```
 
 ### 4. Initialize the Database Schema & Seed Data
@@ -55,6 +55,8 @@ npm run db:init
 npm run db:seed
 ```
 *(The server also runs the idempotent seed check automatically on startup when the database is reachable.)*
+
+To seed a development customer account, set `DEV_CUSTOMER_EMAIL` and `DEV_CUSTOMER_PASSWORD` in `.env` (and optionally `DEV_CUSTOMER_FULL_NAME`). Use a unique password of at least 8 characters. This account is created idempotently and is not seeded when `NODE_ENV=production`.
 
 ### 5. Run the Application
 Start the Express backend + Vite frontend dev server on port `3000`:
@@ -88,10 +90,10 @@ curl http://localhost:3000/api/health/db
 ### Stopping Docker
 ```bash
 # Stop database (keeps data in pgdata volume)
-docker compose --env-file .env -f backend/docker-compose.yaml down
+docker compose down
 
 # Stop and wipe database volume (fresh reset)
-docker compose --env-file .env -f backend/docker-compose.yaml down -v
+docker compose down -v
 ```
 
 ## Database Schema (13 Tables)
