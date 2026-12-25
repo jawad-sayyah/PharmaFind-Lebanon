@@ -4,11 +4,12 @@ Medicine availability search, cross-pharmacy price comparison, interactive pharm
 
 ## Scope & Architecture
 - **Pickup Only**: Reservations hold physical pharmacy inventory for in-store pickup only. No online payments, no delivery, and no automated medical advice.
-- **Stack**: PostgreSQL 17 (pure `pg` driver), Express.js, React + TypeScript, Tailwind CSS, Leaflet interactive map, JWT authentication (`HttpOnly` cookie + Bearer header).
+- **Stack**: PostgreSQL 17 with the `pg` driver, Express.js, React + TypeScript, and JWT authentication (`HttpOnly` cookie + Bearer header).
 - **Project Structure**:
   - `frontend/` — React + Vite client application
-  - `backend/` — Express REST API, `db/` (PostgreSQL pool, pure SQL schema, TypeScript row mappers, initializer, seed), `models/` (13 per-table controller/routes/repository/service modules), `middleware/`, `docs/`, `utils/`, `test/`, `Dockerfile`, and `docker-compose.yaml`
-  - `backend/packagebac.json` — Backend-only dependencies and scripts (managed with `npm`)
+  - `backend/` — Express REST API, database schema and seed, API modules, middleware, documentation, utilities, and tests
+  - `package.json` — Backend scripts and dependencies; `frontend/package.json` contains frontend scripts and dependencies
+  - `docker-compose.yaml` — PostgreSQL development database
 
 ## How to Get the Project Running Locally
 
@@ -19,6 +20,7 @@ Medicine availability search, cross-pharmacy price comparison, interactive pharm
 ### 1. Install Dependencies
 ```bash
 npm install
+npm --prefix frontend install
 ```
 
 ### 2. Configure Environment Variables
@@ -38,14 +40,14 @@ DATABASE_URL=postgresql://pharmafind_user:your_password@localhost:5433/pharmafin
 Make sure the username, password, port, and database name in `DATABASE_URL` match the `POSTGRES_*` values above.
 
 ### 3. Start PostgreSQL with Docker
-Start the PostgreSQL 17 container defined in `backend/docker-compose.yaml`:
+Start the PostgreSQL 17 container defined in `docker-compose.yaml`:
 ```bash
-docker compose --env-file .env -f backend/docker-compose.yaml up -d
+docker compose --env-file .env -f docker-compose.yaml up -d
 ```
 
 Check that the container is healthy:
 ```bash
-docker compose --env-file .env -f backend/docker-compose.yaml ps
+docker compose --env-file .env -f docker-compose.yaml ps
 ```
 
 ### 4. Initialize the Database Schema & Seed Data
@@ -55,6 +57,8 @@ npm run db:init
 npm run db:seed
 ```
 *(The server also runs the idempotent seed check automatically on startup when the database is reachable.)*
+
+To seed a development customer, set `DEV_CUSTOMER_EMAIL` and `DEV_CUSTOMER_PASSWORD` in `.env` (and optionally `DEV_CUSTOMER_FULL_NAME`). This account is not seeded in production.
 
 ### 5. Run the Application
 Start the Express backend + Vite frontend dev server on port `3000`:
@@ -88,14 +92,14 @@ curl http://localhost:3000/api/health/db
 ### Stopping Docker
 ```bash
 # Stop database (keeps data in pgdata volume)
-docker compose --env-file .env -f backend/docker-compose.yaml down
+docker compose --env-file .env -f docker-compose.yaml down
 
 # Stop and wipe database volume (fresh reset)
-docker compose --env-file .env -f backend/docker-compose.yaml down -v
+docker compose --env-file .env -f docker-compose.yaml down -v
 ```
 
 ## Database Schema (13 Tables)
-Defined in `backend/db/schema.sql` (with TypeScript row interfaces and mappers in `backend/db/schema.ts`):
+Defined in `backend/db/schema.sql`, with TypeScript row interfaces and mappers in `backend/db/schema.ts`:
 `users`, `pharmacy_managers`, `admins`, `pharmacies`, `pharmacy_hours`, `medicine_categories`, `medicines`, `pharmacy_inventory`, `reservations`, `reservation_items`, `prescription_documents`, `inventory_logs`, `notifications`.
 
 - `available_quantity` is derived as `quantity - reserved_quantity` with PostgreSQL `CHECK` constraints (`reserved_quantity >= 0`, `reserved_quantity <= quantity`, `quantity >= 0`).
@@ -107,6 +111,7 @@ See `.env.example`:
 - **PostgreSQL & Docker**: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, `DATABASE_URL`
 - **Server**: `PORT`, `APP_URL`
 - **Authentication & Admin**: `JWT_SECRET`, `JWT_EXPIRES_IN`, `ADMIN_EMAIL`, `ADMIN_PASSCODE`
+- **Development seed account**: `DEV_CUSTOMER_EMAIL`, `DEV_CUSTOMER_PASSWORD`, `DEV_CUSTOMER_FULL_NAME`
 - **Reservations & Uploads**: `RESERVATION_EXPIRY_MINUTES`, `UPLOAD_MAX_SIZE_MB`
 - **Map Provider**: `VITE_MAP_PROVIDER`, `VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`
 
