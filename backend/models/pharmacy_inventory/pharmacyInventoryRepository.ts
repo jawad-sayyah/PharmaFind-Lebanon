@@ -1,81 +1,89 @@
-import { and, asc, eq } from 'drizzle-orm';
-import { db } from '../../db/index.ts';
-import {
-  inventoryLogs,
-  medicineCategories,
-  medicines,
-  pharmacies,
-  pharmacyInventory,
-} from '../../db/schema.ts';
+import { pool, withTransaction } from '../../db/index.ts';
+import { mapMedicine, mapPharmacy, mapPharmacyInventory } from '../../db/schema.ts';
 
 export const pharmacyInventoryRepository = {
   async findPharmacyById(pharmacyId: number) {
-    const rows = await db.select().from(pharmacies).where(eq(pharmacies.id, pharmacyId)).limit(1);
-    return rows[0] ?? null;
+    const res = await pool.query('SELECT * FROM pharmacies WHERE id = $1 LIMIT 1', [pharmacyId]);
+    return res.rows[0] ? mapPharmacy(res.rows[0]) : null;
   },
 
   async listManagerPharmacies(managerId: number) {
-    return db.select().from(pharmacies).where(eq(pharmacies.managerId, managerId));
+    const res = await pool.query('SELECT * FROM pharmacies WHERE manager_id = $1', [managerId]);
+    return res.rows.map(mapPharmacy);
   },
 
   async listByPharmacy(pharmacyId: number, onlyPublicActive: boolean) {
-    const conditions = [eq(pharmacyInventory.pharmacyId, pharmacyId)];
+    const conditions = ['pi.pharmacy_id = $1'];
     if (onlyPublicActive) {
-      conditions.push(eq(pharmacyInventory.isAvailable, true));
-      conditions.push(eq(medicines.isActive, true));
+      conditions.push('pi.is_available = true');
+      conditions.push('m.is_active = true');
     }
 
-    return db
-      .select({
-        id: pharmacyInventory.id,
-        pharmacyId: pharmacyInventory.pharmacyId,
-        medicineId: pharmacyInventory.medicineId,
-        quantity: pharmacyInventory.quantity,
-        reservedQuantity: pharmacyInventory.reservedQuantity,
-        unitPrice: pharmacyInventory.unitPrice,
-        isAvailable: pharmacyInventory.isAvailable,
-        updatedAt: pharmacyInventory.updatedAt,
-        brandName: medicines.brandName,
-        genericName: medicines.genericName,
-        strength: medicines.strength,
-        dosageForm: medicines.dosageForm,
-        manufacturer: medicines.manufacturer,
-        documentRequirement: medicines.documentRequirement,
-        categoryName: medicineCategories.name,
-      })
-      .from(pharmacyInventory)
-      .innerJoin(medicines, eq(pharmacyInventory.medicineId, medicines.id))
-      .innerJoin(medicineCategories, eq(medicines.categoryId, medicineCategories.id))
-      .where(and(...conditions))
-      .orderBy(asc(medicines.brandName));
+    const res = await pool.query<{
+      id: number;
+      pharmacyId: number;
+      medicineId: number;
+      quantity: number;
+      reservedQuantity: number;
+      unitPrice: string;
+      isAvailable: boolean;
+      updatedAt: Date;
+      brandName: string;
+      genericName: string;
+      strength: string;
+      dosageForm: string;
+      manufacturer: string;
+      documentRequirement: string;
+      categoryName: string;
+    }>(
+      `SELECT
+         pi.id,
+         pi.pharmacy_id AS "pharmacyId",
+         pi.medicine_id AS "medicineId",
+         pi.quantity,
+         pi.reserved_quantity AS "reservedQuantity",
+         pi.unit_price AS "unitPrice",
+         pi.is_available AS "isAvailable",
+         pi.updated_at AS "updatedAt",
+         m.brand_name AS "brandName",
+         m.generic_name AS "genericName",
+         m.strength,
+         m.dosage_form AS "dosageForm",
+         m.manufacturer,
+         m.document_requirement AS "documentRequirement",
+         mc.name AS "categoryName"
+       FROM pharmacy_inventory pi
+       INNER JOIN medicines m ON pi.medicine_id = m.id
+       INNER JOIN medicine_categories mc ON m.category_id = mc.id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY m.brand_name ASC`,
+      [pharmacyId],
+    );
+    return res.rows;
   },
 
   async findMedicineById(medicineId: number) {
-    const rows = await db.select().from(medicines).where(eq(medicines.id, medicineId)).limit(1);
-    return rows[0] ?? null;
+    const res = await pool.query('SELECT * FROM medicines WHERE id = $1 LIMIT 1', [medicineId]);
+    return res.rows[0] ? mapMedicine(res.rows[0]) : null;
   },
 
   async findExistingListing(pharmacyId: number, medicineId: number) {
-    const rows = await db
-      .select()
-      .from(pharmacyInventory)
-      .where(
-        and(
-          eq(pharmacyInventory.pharmacyId, pharmacyId),
-          eq(pharmacyInventory.medicineId, medicineId),
-        ),
-      )
-      .limit(1);
-    return rows[0] ?? null;
+    const res = await pool.query(
+      `SELECT *
+       FROM pharmacy_inventory
+       WHERE pharmacy_id = $1 AND medicine_id = $2
+       LIMIT 1`,
+      [pharmacyId, medicineId],
+    );
+    return res.rows[0] ? mapPharmacyInventory(res.rows[0]) : null;
   },
 
   async findById(id: number) {
-    const rows = await db
-      .select()
-      .from(pharmacyInventory)
-      .where(eq(pharmacyInventory.id, id))
-      .limit(1);
-    return rows[0] ?? null;
+    const res = await pool.query(
+      'SELECT * FROM pharmacy_inventory WHERE id = $1 LIMIT 1',
+      [id],
+    );
+    return res.rows[0] ? mapPharmacyInventory(res.rows[0]) : null;
   },
 
   async createWithLog(data: {
@@ -86,35 +94,26 @@ export const pharmacyInventoryRepository = {
     isAvailable: boolean;
     actorId: number;
   }) {
-    return db.transaction(async (tx) => {
-      const inserted = await tx
-        .insert(pharmacyInventory)
-        .values({
-          pharmacyId: data.pharmacyId,
-          medicineId: data.medicineId,
-          quantity: data.quantity,
-          reservedQuantity: 0,
-          unitPrice: data.unitPrice,
-          isAvailable: data.isAvailable,
-        })
-        .returning();
-      const inv = inserted[0];
+    return withTransaction(async (client) => {
+      const inserted = await client.query(
+        `INSERT INTO pharmacy_inventory (
+           pharmacy_id, medicine_id, quantity, reserved_quantity, unit_price, is_available
+         )
+         VALUES ($1, $2, $3, 0, $4, $5)
+         RETURNING *`,
+        [data.pharmacyId, data.medicineId, data.quantity, data.unitPrice, data.isAvailable],
+      );
+      const inv = mapPharmacyInventory(inserted.rows[0]);
 
-      await tx.insert(inventoryLogs).values({
-        inventoryId: inv.id,
-        pharmacyId: inv.pharmacyId,
-        medicineId: inv.medicineId,
-        actionType: 'STOCK_IN',
-        quantityChange: inv.quantity,
-        reservedChange: 0,
-        quantityBefore: 0,
-        quantityAfter: inv.quantity,
-        reservedBefore: 0,
-        reservedAfter: 0,
-        actorRole: 'PHARMACY_MANAGER',
-        actorId: data.actorId,
-        notes: 'Initial stock listing added',
-      });
+      await client.query(
+        `INSERT INTO inventory_logs (
+           inventory_id, pharmacy_id, medicine_id, action_type,
+           quantity_change, reserved_change, quantity_before, quantity_after,
+           reserved_before, reserved_after, actor_role, actor_id, notes
+         )
+         VALUES ($1, $2, $3, 'STOCK_IN', $4, 0, 0, $4, 0, 0, 'PHARMACY_MANAGER', $5, 'Initial stock listing added')`,
+        [inv.id, inv.pharmacyId, inv.medicineId, inv.quantity, data.actorId],
+      );
 
       return inv;
     });
@@ -130,21 +129,19 @@ export const pharmacyInventoryRepository = {
       notes?: string;
     },
   ) {
-    return db.transaction(async (tx) => {
-      const invRows = await tx
-        .select()
-        .from(pharmacyInventory)
-        .where(eq(pharmacyInventory.id, id))
-        .limit(1);
-      const inv = invRows[0];
-      if (!inv) return { status: 404 as const, error: 'Inventory listing not found' };
+    return withTransaction(async (client) => {
+      const invRes = await client.query(
+        'SELECT * FROM pharmacy_inventory WHERE id = $1 LIMIT 1 FOR UPDATE',
+        [id],
+      );
+      if (!invRes.rows[0]) return { status: 404 as const, error: 'Inventory listing not found' };
+      const inv = mapPharmacyInventory(invRes.rows[0]);
 
-      const pharmRows = await tx
-        .select()
-        .from(pharmacies)
-        .where(eq(pharmacies.id, inv.pharmacyId))
-        .limit(1);
-      if (!pharmRows[0] || pharmRows[0].managerId !== managerId) {
+      const pharmRes = await client.query(
+        'SELECT manager_id FROM pharmacies WHERE id = $1 LIMIT 1',
+        [inv.pharmacyId],
+      );
+      if (!pharmRes.rows[0] || pharmRes.rows[0].manager_id !== managerId) {
         return { status: 403 as const, error: 'Unauthorized pharmacy access' };
       }
 
@@ -156,36 +153,37 @@ export const pharmacyInventoryRepository = {
         };
       }
 
-      const updated = await tx
-        .update(pharmacyInventory)
-        .set({
-          quantity: nextQty,
-          unitPrice: updates.unitPrice ?? inv.unitPrice,
-          isAvailable: updates.isAvailable ?? inv.isAvailable,
-          updatedAt: new Date(),
-        })
-        .where(eq(pharmacyInventory.id, id))
-        .returning();
+      const updatedRes = await client.query(
+        `UPDATE pharmacy_inventory
+         SET quantity = $1, unit_price = $2, is_available = $3, updated_at = NOW()
+         WHERE id = $4
+         RETURNING *`,
+        [nextQty, updates.unitPrice ?? inv.unitPrice, updates.isAvailable ?? inv.isAvailable, id],
+      );
 
       if (nextQty !== inv.quantity) {
-        await tx.insert(inventoryLogs).values({
-          inventoryId: inv.id,
-          pharmacyId: inv.pharmacyId,
-          medicineId: inv.medicineId,
-          actionType: 'STOCK_ADJUST',
-          quantityChange: nextQty - inv.quantity,
-          reservedChange: 0,
-          quantityBefore: inv.quantity,
-          quantityAfter: nextQty,
-          reservedBefore: inv.reservedQuantity,
-          reservedAfter: inv.reservedQuantity,
-          actorRole: 'PHARMACY_MANAGER',
-          actorId: managerId,
-          notes: updates.notes || 'Manual stock adjustment',
-        });
+        await client.query(
+          `INSERT INTO inventory_logs (
+             inventory_id, pharmacy_id, medicine_id, action_type,
+             quantity_change, reserved_change, quantity_before, quantity_after,
+             reserved_before, reserved_after, actor_role, actor_id, notes
+           )
+           VALUES ($1, $2, $3, 'STOCK_ADJUST', $4, 0, $5, $6, $7, $7, 'PHARMACY_MANAGER', $8, $9)`,
+          [
+            inv.id,
+            inv.pharmacyId,
+            inv.medicineId,
+            nextQty - inv.quantity,
+            inv.quantity,
+            nextQty,
+            inv.reservedQuantity,
+            managerId,
+            updates.notes || 'Manual stock adjustment',
+          ],
+        );
       }
 
-      return { status: 200 as const, item: updated[0] };
+      return { status: 200 as const, item: mapPharmacyInventory(updatedRes.rows[0]) };
     });
   },
 };

@@ -1,25 +1,22 @@
-import { desc, eq, sql } from 'drizzle-orm';
-import { db } from '../../db/index.ts';
-import { pharmacies, pharmacyManagers } from '../../db/schema.ts';
+import { pool } from '../../db/index.ts';
+import { mapPharmacy, mapPharmacyManager } from '../../db/schema.ts';
 
 export const pharmacyManagerRepository = {
   async findByEmail(email: string) {
     const lower = email.trim().toLowerCase();
-    const rows = await db
-      .select()
-      .from(pharmacyManagers)
-      .where(sql`LOWER(${pharmacyManagers.email}) = ${lower}`)
-      .limit(1);
-    return rows[0] ?? null;
+    const res = await pool.query(
+      'SELECT * FROM pharmacy_managers WHERE LOWER(email) = $1 LIMIT 1',
+      [lower],
+    );
+    return res.rows[0] ? mapPharmacyManager(res.rows[0]) : null;
   },
 
   async findById(id: number) {
-    const rows = await db
-      .select()
-      .from(pharmacyManagers)
-      .where(eq(pharmacyManagers.id, id))
-      .limit(1);
-    return rows[0] ?? null;
+    const res = await pool.query(
+      'SELECT * FROM pharmacy_managers WHERE id = $1 LIMIT 1',
+      [id],
+    );
+    return res.rows[0] ? mapPharmacyManager(res.rows[0]) : null;
   },
 
   async create(data: {
@@ -29,62 +26,71 @@ export const pharmacyManagerRepository = {
     phone: string;
     licenseNumber: string;
   }) {
-    const created = await db
-      .insert(pharmacyManagers)
-      .values({
-        email: data.email,
-        passwordHash: data.passwordHash,
-        fullName: data.fullName,
-        phone: data.phone,
-        licenseNumber: data.licenseNumber,
-        isActive: true,
-      })
-      .returning();
-    return created[0];
+    const res = await pool.query(
+      `INSERT INTO pharmacy_managers (
+         email, password_hash, full_name, phone, license_number, is_active
+       )
+       VALUES ($1, $2, $3, $4, $5, true)
+       RETURNING *`,
+      [data.email, data.passwordHash, data.fullName, data.phone, data.licenseNumber],
+    );
+    return mapPharmacyManager(res.rows[0]);
   },
 
   async updateProfile(
     id: number,
     data: { fullName: string; phone: string; licenseNumber: string },
   ) {
-    const updated = await db
-      .update(pharmacyManagers)
-      .set({
-        fullName: data.fullName,
-        phone: data.phone,
-        licenseNumber: data.licenseNumber,
-        updatedAt: new Date(),
-      })
-      .where(eq(pharmacyManagers.id, id))
-      .returning();
-    return updated[0] ?? null;
+    const res = await pool.query(
+      `UPDATE pharmacy_managers
+       SET full_name = $1, phone = $2, license_number = $3, updated_at = NOW()
+       WHERE id = $4
+       RETURNING *`,
+      [data.fullName, data.phone, data.licenseNumber, id],
+    );
+    return res.rows[0] ? mapPharmacyManager(res.rows[0]) : null;
   },
 
   async findOwnedPharmacies(managerId: number) {
-    return db.select().from(pharmacies).where(eq(pharmacies.managerId, managerId));
+    const res = await pool.query(
+      'SELECT * FROM pharmacies WHERE manager_id = $1',
+      [managerId],
+    );
+    return res.rows.map(mapPharmacy);
   },
 
   async listAccounts() {
-    return db
-      .select({
-        id: pharmacyManagers.id,
-        email: pharmacyManagers.email,
-        fullName: pharmacyManagers.fullName,
-        phone: pharmacyManagers.phone,
-        licenseNumber: pharmacyManagers.licenseNumber,
-        isActive: pharmacyManagers.isActive,
-        createdAt: pharmacyManagers.createdAt,
-      })
-      .from(pharmacyManagers)
-      .orderBy(desc(pharmacyManagers.createdAt));
+    const res = await pool.query<{
+      id: number;
+      email: string;
+      fullName: string;
+      phone: string;
+      licenseNumber: string;
+      isActive: boolean;
+      createdAt: Date;
+    }>(
+      `SELECT
+         id,
+         email,
+         full_name AS "fullName",
+         phone,
+         license_number AS "licenseNumber",
+         is_active AS "isActive",
+         created_at AS "createdAt"
+       FROM pharmacy_managers
+       ORDER BY created_at DESC`,
+    );
+    return res.rows;
   },
 
   async setActiveStatus(id: number, isActive: boolean) {
-    const updated = await db
-      .update(pharmacyManagers)
-      .set({ isActive, updatedAt: new Date() })
-      .where(eq(pharmacyManagers.id, id))
-      .returning({ id: pharmacyManagers.id, isActive: pharmacyManagers.isActive });
-    return updated[0] ?? null;
+    const res = await pool.query<{ id: number; isActive: boolean }>(
+      `UPDATE pharmacy_managers
+       SET is_active = $1, updated_at = NOW()
+       WHERE id = $2
+       RETURNING id, is_active AS "isActive"`,
+      [isActive, id],
+    );
+    return res.rows[0] ?? null;
   },
 };

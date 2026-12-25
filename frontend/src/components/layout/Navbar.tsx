@@ -7,7 +7,7 @@ export default function Navbar() {
   const close = () => setOpen(false);
   const user = getStoredUser();
   const isManager = user?.role === "PHARMACY_MANAGER";
-
+   const isAdmin = user?.role === "ADMIN";
   async function handleLogout() {
     await logout();
     window.location.assign("/login");
@@ -17,7 +17,7 @@ export default function Navbar() {
     <header className="navbar">
       <div className="container navbar-inner">
         <Link to="/" className="brand" onClick={close}>
-          💊 PharmaFind
+           PharmaFind
         </Link>
         <button
           className="menu-btn"
@@ -37,6 +37,11 @@ export default function Navbar() {
               <NavLink to="/manage/profile" onClick={close}>My Pharmacy</NavLink>
               <NavLink to="/manage/inventory" onClick={close}>Stock</NavLink>
               <NavLink to="/manage/logs" onClick={close}>History</NavLink>
+              {isAdmin && (
+               <NavLink to="/manage/catalog" onClick={close}>
+            Medicine Catalog
+          </NavLink>
+)}
             </>
           )}
           {user ? (

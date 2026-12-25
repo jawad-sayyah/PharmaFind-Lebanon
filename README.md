@@ -4,10 +4,10 @@ Medicine availability search, cross-pharmacy price comparison, interactive pharm
 
 ## Scope & Architecture
 - **Pickup Only**: Reservations hold physical pharmacy inventory for in-store pickup only. No online payments, no delivery, and no automated medical advice.
-- **Stack**: PostgreSQL 17 (Drizzle ORM + `pg`), Express.js, React + TypeScript, Tailwind CSS, Leaflet interactive map, JWT authentication (`HttpOnly` cookie + Bearer header).
+- **Stack**: PostgreSQL 17 (`pg`), Express.js, React + TypeScript, Tailwind CSS, Leaflet interactive map, JWT authentication (`HttpOnly` cookie + Bearer header).
 - **Project Structure**:
   - `frontend/` — React + Vite client application
-  - `backend/` — Express REST API, `db/` (PostgreSQL pool, Drizzle schema, config, seed), `models/` (13 per-table controller/routes/repository/service modules), `middleware/`, `docs/`, `utils/`, `test/`, `Dockerfile`, and `docker-compose.yaml`
+  - `backend/` — Express REST API, `db/` (PostgreSQL pool, SQL schema, row mappers, initializer, seed), `models/` (13 per-table controller/routes/repository/service modules), `middleware/`, `docs/`, `utils/`, `test/`, `Dockerfile`, and `docker-compose.yaml`
   - `package2.json` — Backend-only dependencies and scripts
 
 ## How to Get the Project Running Locally
@@ -48,13 +48,15 @@ Check that the container is healthy:
 docker compose --env-file .env -f backend/docker-compose.yaml ps
 ```
 
-### 4. Push the Database Schema & Seed Data
-Push all 13 tables from `backend/db/schema.ts` to PostgreSQL and load the initial catalog and pharmacy seed data:
+### 4. Initialize the Database Schema & Seed Data
+Create all 13 tables from `backend/db/schema.sql` in PostgreSQL and load the initial catalog and pharmacy seed data:
 ```bash
-npm run db:push
+npm run db:init
 npm run db:seed
 ```
 *(The server also runs the idempotent seed check automatically on startup when the database is reachable.)*
+
+To seed a development customer, set `DEV_CUSTOMER_EMAIL` and `DEV_CUSTOMER_PASSWORD` in `.env` (and optionally `DEV_CUSTOMER_FULL_NAME`). This account is not seeded in production.
 
 ### 5. Run the Application
 Start the Express backend + Vite frontend dev server on port `3000`:
@@ -95,18 +97,19 @@ docker compose --env-file .env -f backend/docker-compose.yaml down -v
 ```
 
 ## Database Schema (13 Tables)
-Defined in `backend/db/schema.ts`:
+Defined in `backend/db/schema.sql`, with TypeScript row interfaces and mappers in `backend/db/schema.ts`:
 `users`, `pharmacy_managers`, `admins`, `pharmacies`, `pharmacy_hours`, `medicine_categories`, `medicines`, `pharmacy_inventory`, `reservations`, `reservation_items`, `prescription_documents`, `inventory_logs`, `notifications`.
 
 - `available_quantity` is derived as `quantity - reserved_quantity` with PostgreSQL `CHECK` constraints (`reserved_quantity >= 0`, `reserved_quantity <= quantity`, `quantity >= 0`).
 - Reservations lock inventory rows via `SELECT ... FOR UPDATE` inside transactions and run an expiration sweep (`RESERVATION_EXPIRY_MINUTES`).
-- Prescription uploads are stored privately in `uploads/prescriptions/` and served only to authorized roles.
+- Prescription uploads are stored privately in `backend/UploadsFiles/` and served only to authorized roles.
 
 ## Environment Variables Reference
 See `.env.example`:
 - **PostgreSQL & Docker**: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, `DATABASE_URL`
 - **Server**: `PORT`, `APP_URL`
-- **Authentication & Admin**: `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSCODE`
+- **Authentication & Admin**: `JWT_SECRET`, `JWT_EXPIRES_IN`, `ADMIN_EMAIL`, `ADMIN_PASSCODE`
+- **Development seed account**: `DEV_CUSTOMER_EMAIL`, `DEV_CUSTOMER_PASSWORD`, `DEV_CUSTOMER_FULL_NAME`
 - **Reservations & Uploads**: `RESERVATION_EXPIRY_MINUTES`, `UPLOAD_MAX_SIZE_MB`
 - **Map Provider**: `VITE_MAP_PROVIDER`, `VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`
 
@@ -114,9 +117,7 @@ See `.env.example`:
 - `npm run dev` — Run Express + Vite development server on port `3000`
 - `npm run build` — Build frontend bundle into `dist/`
 - `npm run start` — Run production Express server (`tsx backend/server.ts`)
-- `npm run db:push` — Push `backend/db/schema.ts` to PostgreSQL
-- `npm run db:generate` — Generate Drizzle SQL migrations
-- `npm run db:migrate` — Run generated Drizzle migrations
+- `npm run db:init` — Create all 13 PostgreSQL tables from `backend/db/schema.sql`
 - `npm run db:seed` — Seed initial catalog and pharmacies
 - `npm run lint` — TypeScript typecheck
 - `npm test` — Run backend test suite (`backend/test/*.test.ts`)

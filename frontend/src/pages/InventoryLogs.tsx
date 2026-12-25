@@ -17,25 +17,38 @@ export default function InventoryLogs() {
   const [logs, setLogs] = useState<InventoryLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
-  async function load() {
+  function retryLoad() {
     setLoading(true);
     setError("");
-    try {
-      setLogs(await getMyInventoryLogs());
-    } catch {
-      setError("Could not load the stock history.");
-    } finally {
-      setLoading(false);
-    }
+    setReloadKey((value) => value + 1);
   }
 
   useEffect(() => {
-    load();
-  }, []);
+    let active = true;
+
+    getMyInventoryLogs()
+      .then((data) => {
+        if (active) {
+          setLogs(data);
+          setError("");
+        }
+      })
+      .catch(() => {
+        if (active) setError("Could not load the stock history.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   if (loading) return <Spinner text="Loading stock history..." />;
-  if (error) return <ErrorMessage message={error} onRetry={load} />;
+  if (error) return <ErrorMessage message={error} onRetry={retryLoad} />;
 
   return (
     <section>

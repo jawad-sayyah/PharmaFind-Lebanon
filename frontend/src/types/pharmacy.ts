@@ -17,6 +17,13 @@ export interface Pharmacy extends PharmacyRegistration {
   id: number;
 }
 
+export interface PharmacyDetails extends Pharmacy {
+  governorate: string;
+  latitude: number;
+  longitude: number;
+  hours: PharmacyHour[];
+}
+
 export interface PharmacyHour {
   day_of_week: number;
   open_time: string;
@@ -25,11 +32,11 @@ export interface PharmacyHour {
 }
 
 export const DAYS = [
+  "Sunday",
   "Monday",
   "Tuesday",
   "Wednesday",
   "Thursday",
   "Friday",
   "Saturday",
-  "Sunday",
 ];

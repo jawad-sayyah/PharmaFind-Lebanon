@@ -29,42 +29,56 @@ export default function ManageProfile() {
   const [hours, setHours] = useState<PharmacyHour[]>(defaultHours);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [saveError, setSaveError] = useState("");
 
-  async function load() {
+  function retryLoad() {
     setLoading(true);
     setLoadError("");
-    try {
-      const [p, h] = await Promise.all([getMyPharmacy(), getMyHours()]);
-      setProfile({
-        name: p.name,
-        license_number: p.license_number,
-        phone: p.phone,
-        city: p.city,
-        address: p.address,
-      });
-      if (h.length > 0) {
-        const sorted = [...h].sort((a, b) => a.day_of_week - b.day_of_week);
-        setHours(
-          sorted.map((x) => ({
-            ...x,
-            open_time: x.open_time.slice(0, 5),
-            close_time: x.close_time.slice(0, 5),
-          }))
-        );
-      }
-    } catch {
-      setLoadError("Could not load your pharmacy.");
-    } finally {
-      setLoading(false);
-    }
+    setReloadKey((value) => value + 1);
   }
 
   useEffect(() => {
-    load();
-  }, []);
+    let active = true;
+
+    Promise.all([getMyPharmacy(), getMyHours()])
+      .then(([pharmacy, pharmacyHours]) => {
+        if (!active) return;
+
+        setProfile({
+          name: pharmacy.name,
+          license_number: pharmacy.license_number,
+          phone: pharmacy.phone,
+          city: pharmacy.city,
+          address: pharmacy.address,
+        });
+        if (pharmacyHours.length > 0) {
+          const sorted = [...pharmacyHours].sort(
+            (a, b) => a.day_of_week - b.day_of_week,
+          );
+          setHours(
+            sorted.map((hour) => ({
+              ...hour,
+              open_time: hour.open_time.slice(0, 5),
+              close_time: hour.close_time.slice(0, 5),
+            })),
+          );
+        }
+        setLoadError("");
+      })
+      .catch(() => {
+        if (active) setLoadError("Could not load your pharmacy.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   function handleProfile(
     e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
@@ -113,7 +127,7 @@ export default function ManageProfile() {
 
   if (loading) return <Spinner text="Loading your pharmacy..." />;
   if (loadError || !profile)
-    return <ErrorMessage message={loadError} onRetry={load} />;
+    return <ErrorMessage message={loadError} onRetry={retryLoad} />;
 
   return (
     <section>

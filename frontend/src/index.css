@@ -80,3 +80,359 @@ main.container { flex: 1; }
 .nav-btn { background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.3rem 0.8rem; font-size: 1rem; font-family: inherit; color: var(--text); cursor: pointer; text-align: left; }
 .nav-btn:hover { border-color: var(--primary); color: var(--primary); }
 .link-btn { background: none; border: none; color: var(--primary); font-size: 0.95rem; font-family: inherit; cursor: pointer; text-decoration: underline; padding: 0.25rem 0; }
+
+/* Medicine Catalog */
+.catalog-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.btn-secondary {
+  background: #e7edef;
+  color: var(--text);
+}
+
+.btn-secondary:hover {
+  background: #d9e0e4;
+}
+
+.catalog-form {
+  margin: 1rem 0;
+}
+
+.catalog-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.catalog-checkbox input {
+  width: auto;
+}
+
+.catalog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.catalog-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.catalog-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  justify-content: space-between;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.catalog-card p {
+  color: #52636b;
+  margin-top: 0.25rem;
+}
+
+.catalog-status {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.catalog-status.active {
+  background: #e8f6f3;
+  color: var(--primary-dark);
+}
+
+.catalog-status.inactive {
+  background: #fdecea;
+  color: var(--danger);
+}
+
+.success-box {
+  background: #e8f6f3;
+  border: 1px solid var(--primary);
+  color: var(--primary-dark);
+  padding: 1rem;
+  border-radius: 8px;
+  margin: 1rem 0;
+}
+
+.search-page > p {
+  color: #52636b;
+  margin-top: 0.25rem;
+}
+
+.search-filters {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: end;
+  margin: 1rem 0;
+}
+
+.search-price-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.search-stock-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.search-stock-filter input {
+  width: auto;
+}
+
+.search-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.search-validation-error {
+  grid-column: 1 / -1;
+}
+
+.search-summary {
+  margin: 1rem 0;
+  color: #52636b;
+}
+
+.search-empty {
+  padding: 1.5rem;
+  text-align: center;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.search-results {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+.search-result-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.search-result-card p {
+  color: #52636b;
+  margin-top: 0.25rem;
+}
+
+.search-result-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.search-result-heading .catalog-status {
+  margin-top: 0;
+}
+
+.search-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1.5rem 0;
+}
+
+.hours {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.hours-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.closed-check {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.closed-check input {
+  width: auto;
+}
+
+.hours-times {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hours-times input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+@media (min-width: 700px) {
+  .catalog-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .catalog-card {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .search-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .search-filter-actions {
+    grid-column: 1 / -1;
+  }
+
+  .search-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hours-row {
+    grid-template-columns: minmax(110px, 1fr) auto minmax(0, 2fr);
+  }
+
+  .hours-times {
+    grid-column: auto;
+  }
+}
+
+.pharmacy-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.pharmacy-detail-header p {
+  color: #52636b;
+}
+
+.pharmacy-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.pharmacy-panel,
+.pharmacy-inventory-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.pharmacy-panel h2,
+.pharmacy-inventory-section h2 {
+  margin-bottom: 0.75rem;
+}
+
+.pharmacy-phone {
+  display: inline-block;
+  margin-top: 0.5rem;
+  color: var(--primary-dark);
+}
+
+.pharmacy-hours-list {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.pharmacy-hours-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.pharmacy-hours-row dd {
+  text-align: right;
+}
+
+.pharmacy-inventory-section {
+  margin-top: 1.5rem;
+}
+
+.pharmacy-inventory-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+.pharmacy-inventory-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.pharmacy-inventory-card p {
+  color: #52636b;
+  margin-top: 0.25rem;
+}
+
+.pharmacy-inventory-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.pharmacy-inventory-meta .catalog-status {
+  margin-top: 0;
+}
+
+.pharmacy-empty-inventory {
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+@media (min-width: 700px) {
+  .pharmacy-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pharmacy-inventory-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

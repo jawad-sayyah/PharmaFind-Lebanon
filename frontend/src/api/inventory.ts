@@ -1,5 +1,10 @@
 import api from "./axios";
-import type { InventoryInput, InventoryItem, Medicine } from "../types/inventory";
+import type {
+  InventoryInput,
+  InventoryItem,
+  Medicine,
+  PharmacyInventoryListing,
+} from "../types/inventory";
 
 interface ApiMedicine {
   id: number;
@@ -18,10 +23,19 @@ interface ApiInventoryItem {
   unitPrice: string;
 }
 
+interface ApiPharmacyInventoryListing extends ApiInventoryItem {
+  genericName: string;
+  dosageForm: string;
+  manufacturer: string;
+  categoryName: string;
+  availableQuantity: number;
+  isAvailable: boolean;
+}
+
 export async function getMedicines(): Promise<Medicine[]> {
   const all: Medicine[] = [];
   let page = 1;
-  let totalPages = 1;
+  let totalPages: number;
   do {
     const res = await api.get("/medicines", { params: { page, pageSize: 50 } });
     const list = res.data?.medicines;
@@ -38,6 +52,30 @@ export async function getMedicines(): Promise<Medicine[]> {
     page += 1;
   } while (page <= totalPages && page <= 20);
   return all;
+}
+
+export async function getPublicPharmacyInventory(
+  pharmacyId: number
+): Promise<PharmacyInventoryListing[]> {
+  const res = await api.get(`/inventory/pharmacy/${pharmacyId}`);
+  const list = res.data?.items;
+  if (!Array.isArray(list)) throw new Error("Invalid pharmacy inventory response");
+
+  return (list as ApiPharmacyInventoryListing[]).map((item) => ({
+    id: item.id,
+    medicine_id: item.medicineId,
+    brand_name: item.brandName,
+    generic_name: item.genericName,
+    strength: item.strength,
+    dosage_form: item.dosageForm,
+    manufacturer: item.manufacturer,
+    category_name: item.categoryName,
+    quantity: item.quantity,
+    reserved_quantity: item.reservedQuantity,
+    available_quantity: item.availableQuantity,
+    unit_price: Number(item.unitPrice),
+    is_available: item.isAvailable,
+  }));
 }
 
 export async function getMyInventory(): Promise<InventoryItem[]> {

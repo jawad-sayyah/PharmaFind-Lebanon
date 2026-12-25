@@ -1,6 +1,5 @@
-import { and, asc, eq, ilike, or, sql } from 'drizzle-orm';
-import { db } from '../../db/index.ts';
-import { pharmacies, pharmacyHours, pharmacyInventory } from '../../db/schema.ts';
+import { pool, withTransaction } from '../../db/index.ts';
+import { mapPharmacy, mapPharmacyInventory } from '../../db/schema.ts';
 import type { PharmacyHourInput } from '../pharmacy_hours/pharmacyHourRepository.ts';
 
 export const pharmacyRepository = {
@@ -11,63 +10,62 @@ export const pharmacyRepository = {
     city?: string;
     governorate?: string;
   }) {
-    const conditions = [];
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+
     if (filters.managerId !== undefined) {
-      conditions.push(eq(pharmacies.managerId, filters.managerId));
+      params.push(filters.managerId);
+      conditions.push(`manager_id = $${params.length}`);
     } else if (!filters.includeAll) {
-      conditions.push(eq(pharmacies.approvalStatus, 'APPROVED'));
-      conditions.push(eq(pharmacies.isActive, true));
+      conditions.push(`approval_status = 'APPROVED'`);
+      conditions.push('is_active = true');
     }
 
     if (filters.search) {
-      const pattern = `%${filters.search}%`;
-      conditions.push(
-        or(
-          ilike(pharmacies.name, pattern),
-          ilike(pharmacies.city, pattern),
-          ilike(pharmacies.address, pattern),
-        )!,
-      );
+      params.push(`%${filters.search}%`);
+      const idx = params.length;
+      conditions.push(`(name ILIKE $${idx} OR city ILIKE $${idx} OR address ILIKE $${idx})`);
     }
     if (filters.city) {
-      conditions.push(ilike(pharmacies.city, `%${filters.city}%`));
+      params.push(`%${filters.city}%`);
+      conditions.push(`city ILIKE $${params.length}`);
     }
     if (filters.governorate) {
-      conditions.push(ilike(pharmacies.governorate, `%${filters.governorate}%`));
+      params.push(`%${filters.governorate}%`);
+      conditions.push(`governorate ILIKE $${params.length}`);
     }
 
-    return db
-      .select()
-      .from(pharmacies)
-      .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(asc(pharmacies.name));
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const res = await pool.query(
+      `SELECT * FROM pharmacies ${whereClause} ORDER BY name ASC`,
+      params,
+    );
+    return res.rows.map(mapPharmacy);
   },
 
   async listInStockByMedicine(medicineId: number) {
-    return db
-      .select()
-      .from(pharmacyInventory)
-      .where(
-        and(
-          eq(pharmacyInventory.medicineId, medicineId),
-          eq(pharmacyInventory.isAvailable, true),
-          sql`(${pharmacyInventory.quantity} - ${pharmacyInventory.reservedQuantity}) > 0`,
-        ),
-      );
+    const res = await pool.query(
+      `SELECT *
+       FROM pharmacy_inventory
+       WHERE medicine_id = $1
+         AND is_available = true
+         AND (quantity - reserved_quantity) > 0`,
+      [medicineId],
+    );
+    return res.rows.map(mapPharmacyInventory);
   },
 
   async findById(id: number) {
-    const rows = await db.select().from(pharmacies).where(eq(pharmacies.id, id)).limit(1);
-    return rows[0] ?? null;
+    const res = await pool.query('SELECT * FROM pharmacies WHERE id = $1 LIMIT 1', [id]);
+    return res.rows[0] ? mapPharmacy(res.rows[0]) : null;
   },
 
   async findByLicense(licenseNumber: string) {
-    const rows = await db
-      .select({ id: pharmacies.id })
-      .from(pharmacies)
-      .where(eq(pharmacies.licenseNumber, licenseNumber))
-      .limit(1);
-    return rows[0] ?? null;
+    const res = await pool.query<{ id: number }>(
+      'SELECT id FROM pharmacies WHERE license_number = $1 LIMIT 1',
+      [licenseNumber],
+    );
+    return res.rows[0] ?? null;
   },
 
   async createWithDefaultHours(
@@ -85,23 +83,36 @@ export const pharmacyRepository = {
     },
     defaultHours: PharmacyHourInput[],
   ) {
-    return db.transaction(async (tx) => {
-      const inserted = await tx
-        .insert(pharmacies)
-        .values({
-          ...data,
-          approvalStatus: 'PENDING',
-          isActive: true,
-        })
-        .returning();
-      const pharmacy = inserted[0];
-
-      await tx.insert(pharmacyHours).values(
-        defaultHours.map((h) => ({
-          pharmacyId: pharmacy.id,
-          ...h,
-        })),
+    return withTransaction(async (client) => {
+      const inserted = await client.query(
+        `INSERT INTO pharmacies (
+           manager_id, name, license_number, phone, email, governorate, city,
+           address, latitude, longitude, approval_status, is_active
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'PENDING', true)
+         RETURNING *`,
+        [
+          data.managerId,
+          data.name,
+          data.licenseNumber,
+          data.phone,
+          data.email,
+          data.governorate,
+          data.city,
+          data.address,
+          data.latitude,
+          data.longitude,
+        ],
       );
+      const pharmacy = mapPharmacy(inserted.rows[0]);
+
+      for (const h of defaultHours) {
+        await client.query(
+          `INSERT INTO pharmacy_hours (pharmacy_id, day_of_week, open_time, close_time, is_closed)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [pharmacy.id, h.dayOfWeek, h.openTime, h.closeTime, h.isClosed],
+        );
+      }
 
       return pharmacy;
     });
@@ -120,15 +131,33 @@ export const pharmacyRepository = {
       longitude: number;
     },
   ) {
-    const updated = await db
-      .update(pharmacies)
-      .set({
-        ...data,
-        updatedAt: new Date(),
-      })
-      .where(eq(pharmacies.id, id))
-      .returning();
-    return updated[0] ?? null;
+    const res = await pool.query(
+      `UPDATE pharmacies
+       SET
+         name = $1,
+         phone = $2,
+         email = $3,
+         governorate = $4,
+         city = $5,
+         address = $6,
+         latitude = $7,
+         longitude = $8,
+         updated_at = NOW()
+       WHERE id = $9
+       RETURNING *`,
+      [
+        data.name,
+        data.phone,
+        data.email,
+        data.governorate,
+        data.city,
+        data.address,
+        data.latitude,
+        data.longitude,
+        id,
+      ],
+    );
+    return res.rows[0] ? mapPharmacy(res.rows[0]) : null;
   },
 
   async updateModerationStatus(
@@ -140,18 +169,32 @@ export const pharmacyRepository = {
       reviewedBy: number;
     },
   ) {
-    const updated = await db
-      .update(pharmacies)
-      .set({
-        approvalStatus: data.approvalStatus,
-        ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
-        rejectionReason: data.rejectionReason,
-        reviewedBy: data.reviewedBy,
-        reviewedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(pharmacies.id, id))
-      .returning();
-    return updated[0] ?? null;
+    const params: unknown[] = [
+      data.approvalStatus,
+      data.rejectionReason,
+      data.reviewedBy,
+    ];
+    let isActiveSet = '';
+    if (data.isActive !== undefined) {
+      params.push(data.isActive);
+      isActiveSet = `, is_active = $${params.length}`;
+    }
+    params.push(id);
+    const idIdx = params.length;
+
+    const res = await pool.query(
+      `UPDATE pharmacies
+       SET
+         approval_status = $1,
+         rejection_reason = $2,
+         reviewed_by = $3,
+         reviewed_at = NOW(),
+         updated_at = NOW()
+         ${isActiveSet}
+       WHERE id = $${idIdx}
+       RETURNING *`,
+      params,
+    );
+    return res.rows[0] ? mapPharmacy(res.rows[0]) : null;
   },
 };

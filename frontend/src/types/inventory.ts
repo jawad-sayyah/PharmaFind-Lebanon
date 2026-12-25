@@ -15,6 +15,15 @@ export interface InventoryItem {
   unit_price: number;
 }
 
+export interface PharmacyInventoryListing extends InventoryItem {
+  generic_name: string;
+  dosage_form: string;
+  manufacturer: string;
+  category_name: string;
+  available_quantity: number;
+  is_available: boolean;
+}
+
 export interface InventoryInput {
   medicine_id: number;
   quantity: number;

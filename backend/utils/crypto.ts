@@ -3,10 +3,43 @@ import jwt from 'jsonwebtoken';
 import type { UserRole } from '../domain/rules.ts';
 
 const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
+const DEFAULT_JWT_EXPIRES_IN = '12h';
+const DEFAULT_JWT_EXPIRES_IN_MS = 12 * 60 * 60 * 1000;
+
+const DURATION_UNIT_MS: Record<string, number> = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+};
 
 function getJwtSecret(): string {
-  const configured = process.env['JWT_SECRET'];
-  return configured && configured.trim().length >= 16 ? configured : EPHEMERAL_FALLBACK_SECRET;
+  const configured = process.env['JWT_SECRET']?.trim();
+  return configured && configured.length >= 16 ? configured : EPHEMERAL_FALLBACK_SECRET;
+}
+
+export function parseDurationToMs(rawValue: string | undefined): number | null {
+  const trimmed = rawValue?.trim();
+  if (!trimmed) return null;
+
+  const match = /^(\d+)([smhd])?$/i.exec(trimmed);
+  if (!match) return null;
+
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+
+  const unit = (match[2] ?? 's').toLowerCase();
+  const ms = amount * DURATION_UNIT_MS[unit];
+  return Number.isSafeInteger(ms) && ms > 0 ? ms : null;
+}
+
+export function getJwtExpiresIn(): string {
+  const raw = process.env['JWT_EXPIRES_IN']?.trim();
+  return raw && parseDurationToMs(raw) !== null ? raw : DEFAULT_JWT_EXPIRES_IN;
+}
+
+export function getJwtExpiresInMs(): number {
+  return parseDurationToMs(process.env['JWT_EXPIRES_IN']) ?? DEFAULT_JWT_EXPIRES_IN_MS;
 }
 
 export function hashPassword(password: string): string {
@@ -32,9 +65,10 @@ export interface JwtSessionPayload {
 }
 
 export function signSessionJwt(payload: JwtSessionPayload): string {
+  const expiresInSeconds = Math.max(1, Math.floor(getJwtExpiresInMs() / 1000));
   return jwt.sign(payload, getJwtSecret(), {
     algorithm: 'HS256',
-    expiresIn: '12h',
+    expiresIn: expiresInSeconds,
   });
 }
 

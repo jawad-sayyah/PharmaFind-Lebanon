@@ -9,7 +9,7 @@ import ManageInventory from "./pages/ManageInventory";
 import InventoryLogs from "./pages/InventoryLogs";
 import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
-
+import ManageCatalog from "./pages/ManageCatalog";
 export default function App() {
   return (
     <Routes>
@@ -22,6 +22,7 @@ export default function App() {
         <Route path="/manage/inventory" element={<ManageInventory />} />
         <Route path="/manage/logs" element={<InventoryLogs />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/manage/catalog" element={<ManageCatalog />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

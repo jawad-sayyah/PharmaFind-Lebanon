@@ -6,6 +6,7 @@ import {
   pharmacyManagerService,
   registerManagerSchema,
 } from '../pharmacy_managers/pharmacyManagerService.ts';
+import { getJwtExpiresInMs } from '../../utils/crypto.ts';
 import { userService } from './userService.ts';
 
 export function setSessionCookie(req: AuthRequest, res: Response, token: string): void {
@@ -15,7 +16,7 @@ export function setSessionCookie(req: AuthRequest, res: Response, token: string)
     secure: isHttps,
     sameSite: isHttps ? 'none' : 'lax',
     partitioned: isHttps,
-    maxAge: 12 * 60 * 60 * 1000,
+    maxAge: getJwtExpiresInMs(),
     path: '/',
   });
 }

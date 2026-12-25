@@ -110,6 +110,7 @@ export default function ManageInventory() {
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [medicineId, setMedicineId] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -117,23 +118,34 @@ export default function ManageInventory() {
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState("");
 
-  async function load(showSpinner = true) {
+  function refreshInventory(showSpinner: boolean) {
     if (showSpinner) setLoading(true);
     setLoadError("");
-    try {
-      const [m, i] = await Promise.all([getMedicines(), getMyInventory()]);
-      setMedicines(m);
-      setItems(i);
-    } catch {
-      setLoadError("Could not load your stock.");
-    } finally {
-      setLoading(false);
-    }
+    setReloadKey((value) => value + 1);
   }
 
   useEffect(() => {
-    load();
-  }, []);
+    let active = true;
+
+    Promise.all([getMedicines(), getMyInventory()])
+      .then(([medicineData, inventoryData]) => {
+        if (active) {
+          setMedicines(medicineData);
+          setItems(inventoryData);
+          setLoadError("");
+        }
+      })
+      .catch(() => {
+        if (active) setLoadError("Could not load your stock.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   const available = medicines.filter(
     (m) => !items.some((i) => i.medicine_id === m.id)
@@ -158,7 +170,7 @@ export default function ManageInventory() {
       setMedicineId("");
       setQuantity("");
       setPrice("");
-      await load(false);
+      refreshInventory(false);
     } catch (err) {
       setAddError(errorText(err, "Could not add the medicine"));
     } finally {
@@ -167,7 +179,13 @@ export default function ManageInventory() {
   }
 
   if (loading) return <Spinner text="Loading your stock..." />;
-  if (loadError) return <ErrorMessage message={loadError} onRetry={() => load()} />;
+  if (loadError)
+    return (
+      <ErrorMessage
+        message={loadError}
+        onRetry={() => refreshInventory(true)}
+      />
+    );
 
   return (
     <section>
@@ -223,7 +241,7 @@ export default function ManageInventory() {
       ) : (
         <div className="stock-list">
           {items.map((item) => (
-            <Row key={item.id} item={item} onChanged={() => load(false)} />
+            <Row key={item.id} item={item} onChanged={() => refreshInventory(false)} />
           ))}
         </div>
       )}

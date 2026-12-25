@@ -2,6 +2,7 @@ import api from "./axios";
 import type {
   NewPharmacy,
   Pharmacy,
+  PharmacyDetails,
   PharmacyHour,
   PharmacyRegistration,
 } from "../types/pharmacy";
@@ -13,6 +14,13 @@ interface ApiPharmacy {
   phone: string;
   city: string;
   address: string;
+}
+
+interface ApiPharmacyDetails extends ApiPharmacy {
+  governorate: string;
+  latitude: number;
+  longitude: number;
+  hours: ApiHour[];
 }
 
 interface ApiHour {
@@ -63,6 +71,26 @@ export async function getMyPharmacy(): Promise<Pharmacy> {
   if (!Array.isArray(list) || list.length === 0)
     throw new Error("No pharmacy found");
   return toPharmacy(list[0]);
+}
+
+export async function getPharmacyDetails(id: number): Promise<PharmacyDetails> {
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw new Error("Invalid pharmacy ID");
+  }
+
+  const res = await api.get<{ pharmacy: ApiPharmacyDetails }>(`/pharmacies/${id}`);
+  const pharmacy = res.data?.pharmacy;
+  if (!pharmacy || !Array.isArray(pharmacy.hours)) {
+    throw new Error("Invalid pharmacy response");
+  }
+
+  return {
+    ...toPharmacy(pharmacy),
+    governorate: pharmacy.governorate,
+    latitude: pharmacy.latitude,
+    longitude: pharmacy.longitude,
+    hours: pharmacy.hours.map(toHour),
+  };
 }
 
 export async function updateMyPharmacy(data: PharmacyRegistration) {

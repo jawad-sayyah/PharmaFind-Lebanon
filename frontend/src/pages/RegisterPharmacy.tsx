@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { isAxiosError } from "axios";
@@ -40,25 +41,59 @@ const empty: FormValues = {
   longitude: "",
 };
 
-function validate(v: FormValues): Errors {
-  const e: Errors = {};
-  if (v.name.trim().length < 3) e.name = "Name must be at least 3 characters";
-  if (!v.license_number.trim()) e.license_number = "License number is required";
-  if (!/^(\+961|0)?\d{7,8}$/.test(v.phone.replace(/[\s-]/g, "")))
-    e.phone = "Enter a valid Lebanese phone number";
-  if (v.email.trim() && !/^\S+@\S+\.\S+$/.test(v.email.trim()))
-    e.email = "Enter a valid email";
-  if (!v.governorate) e.governorate = "Select a governorate";
-  if (v.city.trim().length < 2) e.city = "Enter the city";
-  if (v.address.trim().length < 5) e.address = "Enter the full address";
+function validate(values: FormValues): Errors {
+  const errors: Errors = {};
 
-  const lat = Number(v.latitude);
-  const lng = Number(v.longitude);
-  if (v.latitude.trim() === "" || Number.isNaN(lat) || lat < 33 || lat > 35)
-    e.latitude = "Enter a valid latitude (about 33 to 35)";
-  if (v.longitude.trim() === "" || Number.isNaN(lng) || lng < 35 || lng > 37)
-    e.longitude = "Enter a valid longitude (about 35 to 37)";
-  return e;
+  if (values.name.trim().length < 3) {
+    errors.name = "Name must be at least 3 characters";
+  }
+
+  if (values.license_number.trim().length < 3) {
+    errors.license_number = "Enter a valid license number";
+  }
+
+  if (!/^(\+961|0)?\d{7,8}$/.test(values.phone.replace(/[\s-]/g, ""))) {
+    errors.phone = "Enter a valid Lebanese phone number";
+  }
+
+  if (values.email.trim() && !/^\S+@\S+\.\S+$/.test(values.email.trim())) {
+    errors.email = "Enter a valid email";
+  }
+
+  if (!values.governorate) {
+    errors.governorate = "Select a governorate";
+  }
+
+  if (values.city.trim().length < 2) {
+    errors.city = "Enter the city";
+  }
+
+  if (values.address.trim().length < 5) {
+    errors.address = "Enter the full address";
+  }
+
+  const latitude = Number(values.latitude);
+  const longitude = Number(values.longitude);
+
+  if (
+    !values.latitude.trim() ||
+    !Number.isFinite(latitude) ||
+    latitude < 33 ||
+    latitude > 35
+  ) {
+    errors.latitude = "Enter a valid latitude (about 33 to 35)";
+  }
+
+  if (
+    !values.longitude.trim() ||
+    !Number.isFinite(longitude) ||
+    longitude < 35 ||
+    longitude > 37
+  ) {
+    errors.longitude = "Enter a valid longitude (about 35 to 37)";
+  }
+
+  return errors;
 }
 
 export default function RegisterPharmacy() {
@@ -70,36 +105,51 @@ export default function RegisterPharmacy() {
   const [success, setSuccess] = useState(false);
 
   function handleChange(
-    e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+    event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) {
-    setValues({ ...values, [e.target.name]: e.target.value });
+    const { name, value } = event.target;
+
+    setValues((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
   }
 
   function useMyLocation() {
     setLocationError("");
+
     if (!navigator.geolocation) {
-      setLocationError("Your browser does not support location");
+      setLocationError("Your browser does not support location.");
       return;
     }
+
     navigator.geolocation.getCurrentPosition(
-      (pos) =>
-        setValues((v) => ({
-          ...v,
-          latitude: pos.coords.latitude.toFixed(6),
-          longitude: pos.coords.longitude.toFixed(6),
-        })),
-      () => setLocationError("Could not get your location. Enter it by hand.")
+      (position) => {
+        setValues((previous) => ({
+          ...previous,
+          latitude: position.coords.latitude.toFixed(6),
+          longitude: position.coords.longitude.toFixed(6),
+        }));
+      },
+      () => {
+        setLocationError("Could not get your location. Enter it manually.");
+      }
     );
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setServerError("");
-    const found = validate(values);
-    setErrors(found);
-    if (Object.keys(found).length > 0) return;
+
+    const validationErrors = validate(values);
+    setErrors(validationErrors);
+
+    if (Object.keys(validationErrors).length > 0) {
+      return;
+    }
 
     setLoading(true);
+
     try {
       await registerPharmacy({
         name: values.name.trim(),
@@ -112,14 +162,17 @@ export default function RegisterPharmacy() {
         latitude: Number(values.latitude),
         longitude: Number(values.longitude),
       });
+
       setSuccess(true);
       setValues(empty);
-    } catch (err) {
-      const msg =
-        isAxiosError(err) && err.response?.data?.message
-          ? err.response.data.message
-          : "Could not submit. Please try again.";
-      setServerError(msg);
+    } catch (error) {
+      const message = isAxiosError(error)
+        ? error.response?.data?.error ??
+          error.response?.data?.message ??
+          "Could not submit. Please try again."
+        : "Could not submit. Please try again.";
+
+      setServerError(message);
     } finally {
       setLoading(false);
     }
@@ -130,8 +183,8 @@ export default function RegisterPharmacy() {
       <div className="center-box">
         <h1>Request sent</h1>
         <p>
-          Your pharmacy is waiting for admin approval. You will be able to
-          manage stock once it is approved.
+          Your pharmacy registration request has been submitted.
+          It is waiting for admin approval.
         </p>
       </div>
     );
@@ -140,10 +193,16 @@ export default function RegisterPharmacy() {
   return (
     <section>
       <h1>Register your pharmacy</h1>
+
       <form className="form" onSubmit={handleSubmit} noValidate>
         <div className="field">
           <label htmlFor="name">Pharmacy name</label>
-          <input id="name" name="name" value={values.name} onChange={handleChange} />
+          <input
+            id="name"
+            name="name"
+            value={values.name}
+            onChange={handleChange}
+          />
           {errors.name && <span className="field-error">{errors.name}</span>}
         </div>
 
@@ -194,8 +253,10 @@ export default function RegisterPharmacy() {
             onChange={handleChange}
           >
             <option value="">Select a governorate</option>
-            {GOVERNORATES.map((g) => (
-              <option key={g} value={g}>{g}</option>
+            {GOVERNORATES.map((governorate) => (
+              <option key={governorate} value={governorate}>
+                {governorate}
+              </option>
             ))}
           </select>
           {errors.governorate && (
@@ -205,7 +266,12 @@ export default function RegisterPharmacy() {
 
         <div className="field">
           <label htmlFor="city">City</label>
-          <input id="city" name="city" value={values.city} onChange={handleChange} />
+          <input
+            id="city"
+            name="city"
+            value={values.city}
+            onChange={handleChange}
+          />
           {errors.city && <span className="field-error">{errors.city}</span>}
         </div>
 
@@ -218,7 +284,9 @@ export default function RegisterPharmacy() {
             value={values.address}
             onChange={handleChange}
           />
-          {errors.address && <span className="field-error">{errors.address}</span>}
+          {errors.address && (
+            <span className="field-error">{errors.address}</span>
+          )}
         </div>
 
         <div className="field">
@@ -231,7 +299,9 @@ export default function RegisterPharmacy() {
             value={values.latitude}
             onChange={handleChange}
           />
-          {errors.latitude && <span className="field-error">{errors.latitude}</span>}
+          {errors.latitude && (
+            <span className="field-error">{errors.latitude}</span>
+          )}
         </div>
 
         <div className="field">
@@ -252,9 +322,16 @@ export default function RegisterPharmacy() {
         <button type="button" className="btn" onClick={useMyLocation}>
           Use my current location
         </button>
-        {locationError && <span className="field-error">{locationError}</span>}
 
-        {serverError && <div className="error-box" role="alert">{serverError}</div>}
+        {locationError && (
+          <span className="field-error">{locationError}</span>
+        )}
+
+        {serverError && (
+          <div className="error-box" role="alert">
+            {serverError}
+          </div>
+        )}
 
         <button className="btn" type="submit" disabled={loading}>
           {loading ? "Submitting..." : "Submit for approval"}

@@ -1,4 +1,4 @@
-import { db } from '../../db/index.ts';
+import { type DbExecutor, pool } from '../../db/index.ts';
 import type { UserRole } from '../../domain/rules.ts';
 import { AppError } from '../../middleware/errorHandler.ts';
 import {
@@ -10,7 +10,7 @@ export type NotificationInput = NotificationInsertInput;
 
 export async function createNotification(
   input: NotificationInput,
-  executor: Pick<typeof db, 'insert'> = db,
+  executor: DbExecutor = pool,
 ): Promise<void> {
   await notificationRepository.insert(input, executor);
 }
