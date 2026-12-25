@@ -4,11 +4,12 @@ Medicine availability search, cross-pharmacy price comparison, interactive pharm
 
 ## Scope & Architecture
 - **Pickup Only**: Reservations hold physical pharmacy inventory for in-store pickup only. No online payments, no delivery, and no automated medical advice.
-- **Stack**: PostgreSQL 17 (`pg`), Express.js, React + TypeScript, Tailwind CSS, Leaflet interactive map, JWT authentication (`HttpOnly` cookie + Bearer header).
+- **Stack**: PostgreSQL 17 with the `pg` driver, Express.js, React + TypeScript, and JWT authentication (`HttpOnly` cookie + Bearer header).
 - **Project Structure**:
   - `frontend/` — React + Vite client application
-  - `backend/` — Express REST API, `db/` (PostgreSQL pool, SQL schema, row mappers, initializer, seed), `models/` (13 per-table controller/routes/repository/service modules), `middleware/`, `docs/`, `utils/`, `test/`, `Dockerfile`, and `docker-compose.yaml`
-  - `package2.json` — Backend-only dependencies and scripts
+  - `backend/` — Express REST API, database schema and seed, API modules, middleware, documentation, utilities, and tests
+  - `package.json` — Backend scripts and dependencies; `frontend/package.json` contains frontend scripts and dependencies
+  - `docker-compose.yaml` — PostgreSQL development database
 
 ## How to Get the Project Running Locally
 
@@ -19,6 +20,7 @@ Medicine availability search, cross-pharmacy price comparison, interactive pharm
 ### 1. Install Dependencies
 ```bash
 npm install
+npm --prefix frontend install
 ```
 
 ### 2. Configure Environment Variables
@@ -38,14 +40,14 @@ DATABASE_URL=postgresql://pharmafind_user:your_password@localhost:5433/pharmafin
 Make sure the username, password, port, and database name in `DATABASE_URL` match the `POSTGRES_*` values above.
 
 ### 3. Start PostgreSQL with Docker
-Start the PostgreSQL 17 container defined in `backend/docker-compose.yaml`:
+Start the PostgreSQL 17 container defined in `docker-compose.yaml`:
 ```bash
-docker compose --env-file .env -f backend/docker-compose.yaml up -d
+docker compose --env-file .env -f docker-compose.yaml up -d
 ```
 
 Check that the container is healthy:
 ```bash
-docker compose --env-file .env -f backend/docker-compose.yaml ps
+docker compose --env-file .env -f docker-compose.yaml ps
 ```
 
 ### 4. Initialize the Database Schema & Seed Data
@@ -90,10 +92,10 @@ curl http://localhost:3000/api/health/db
 ### Stopping Docker
 ```bash
 # Stop database (keeps data in pgdata volume)
-docker compose --env-file .env -f backend/docker-compose.yaml down
+docker compose --env-file .env -f docker-compose.yaml down
 
 # Stop and wipe database volume (fresh reset)
-docker compose --env-file .env -f backend/docker-compose.yaml down -v
+docker compose --env-file .env -f docker-compose.yaml down -v
 ```
 
 ## Database Schema (13 Tables)
@@ -117,7 +119,7 @@ See `.env.example`:
 - `npm run dev` — Run Express + Vite development server on port `3000`
 - `npm run build` — Build frontend bundle into `dist/`
 - `npm run start` — Run production Express server (`tsx backend/server.ts`)
-- `npm run db:init` — Create all 13 PostgreSQL tables from `backend/db/schema.sql`
+- `npm run db:init` — Create/verify all 13 PostgreSQL tables from `backend/db/schema.sql`
 - `npm run db:seed` — Seed initial catalog and pharmacies
 - `npm run lint` — TypeScript typecheck
 - `npm test` — Run backend test suite (`backend/test/*.test.ts`)
