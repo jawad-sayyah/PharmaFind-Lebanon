@@ -142,6 +142,32 @@ test('errorHandler, notFoundHandler, and asyncHandler handle AppError and unexpe
   assert.equal((caught as AppError).status, 422);
 });
 
+test('errorHandler rejects malformed JSON without logging the request body', () => {
+  const malformedJsonError = Object.assign(new SyntaxError('Unexpected token'), {
+    status: 400,
+    type: 'entity.parse.failed',
+    body: '{"password":"sensitive"}',
+  });
+  const res = createMockResponse();
+  const logged: unknown[][] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => logged.push(args);
+  try {
+    errorHandler(
+      malformedJsonError,
+      {} as Request,
+      res as unknown as Response,
+      (() => {}) as NextFunction,
+    );
+  } finally {
+    console.error = originalError;
+  }
+
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.body, { error: 'Invalid JSON request body' });
+  assert.deepEqual(logged, []);
+});
+
 test('validateBody, parsePositiveIntId, and validatePositiveIntParam validate inputs cleanly', () => {
   assert.equal(parsePositiveIntId('15'), 15);
   assert.throws(() => parsePositiveIntId('0', 'medicine ID'), /Invalid medicine ID/);

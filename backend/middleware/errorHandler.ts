@@ -28,12 +28,22 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): void {
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'type' in err &&
+    err.type === 'entity.parse.failed'
+  ) {
+    res.status(400).json({ error: 'Invalid JSON request body' });
+    return;
+  }
+
   if (err instanceof AppError) {
     res.status(err.status).json({ error: err.message });
     return;
   }
 
-  console.error('Unhandled API error:', err);
+  console.error('Unhandled API error:', err instanceof Error ? err.name : 'Unknown error');
   const status =
     typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
       ? err.status
